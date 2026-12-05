@@ -1,207 +1,439 @@
 .home-container {
   width: 100%;
-  box-sizing: border-box;
 }
 
-.home-wrapper {
-  width: 100%;
-  box-sizing: border-box;
+.hero-minimal {
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-light);
+  padding: 72px 24px;
 }
 
-.home-artist-section {
-  padding-bottom: 60px;
-  width: 100%;
-  box-sizing: border-box;
+.hero-minimal-inner {
+  max-width: 760px;
+  margin: 0 auto;
+  text-align: center;
 }
 
-.home-title-block {
-  margin-top: 60px;
-  margin-bottom: 20px;
-  width: 100%;
-  max-width: 1200px;
-  margin-left: auto;
-  margin-right: auto;
-  padding: 0 20px;
-  box-sizing: border-box;
+.hero-tag {
+  display: inline-block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent-warm);
+  margin-bottom: 14px;
 }
 
-.home-main-title {
-  text-align: left;
-  font-size: 2rem;
-  color: #333;
-  margin: 0;
+.hero-minimal-inner h1 {
+  font-size: 3rem;
+  line-height: 1.15;
+  color: var(--text-primary);
+  margin: 0 0 18px;
 }
 
-.home-artist-card-wrapper {
-  width: 100%;
+.hero-minimal-inner p {
+  font-size: 1.06rem;
+  line-height: 1.65;
+  color: var(--text-secondary);
+  margin: 0 0 32px;
+}
+
+.hero-actions {
   display: flex;
   justify-content: center;
-  align-items: center;
-  padding: 0 20px;
-  box-sizing: border-box;
+  gap: 14px;
+  flex-wrap: wrap;
 }
 
-.home-artist-card {
-  cursor: pointer;
-  width: 100%;
-  max-width: 1200px;
-  display: flex;
-  flex-direction: column;
-  padding: 40px;
-  align-items: center;
-  border-radius: 24px;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
-  background-color: #fff;
+.btn-solid {
+  display: inline-block;
+  background-color: var(--accent-primary);
+  color: #ffffff;
+  text-decoration: none;
+  padding: 13px 26px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: background-color 0.2s;
+}
+
+.btn-solid:hover {
+  background-color: var(--accent-hover);
+}
+
+.btn-outline {
+  display: inline-block;
+  background-color: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--border-light);
+  text-decoration: none;
+  padding: 13px 26px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.95rem;
   transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
-  box-sizing: border-box;
+    background-color 0.2s,
+    border-color 0.2s;
 }
 
-.home-artist-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+.btn-outline:hover {
+  background-color: var(--bg-muted);
+  border-color: var(--text-primary);
 }
 
-.home-artist-profile {
-  display: flex;
-  flex-direction: row;
-  width: 100%;
-  gap: 40px;
+.home-section {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 52px 24px 12px;
 }
 
-.home-artist-img-info-block {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 20px;
-  flex-shrink: 0;
-}
-
-.home-artist-img-block {
-  display: flex;
-  justify-content: center;
+/* Savaitės menininkas */
+.artist-spotlight {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: 14px;
+  padding: 32px;
+  display: grid;
+  grid-template-columns: 1.1fr 1.4fr;
+  gap: 32px;
   align-items: center;
 }
 
-.home-artist-avatar {
-  object-fit: cover;
-  object-position: center;
-  width: 200px;
-  height: 200px;
+.spotlight-label {
+  display: inline-block;
+  background-color: var(--bg-muted);
+  color: var(--accent-warm);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 5px 12px;
+  border-radius: 6px;
+  margin-bottom: 18px;
+}
+
+.spotlight-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.spotlight-avatar {
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border-light);
 }
 
-.home-artist-info-block {
-  text-align: left;
+.spotlight-header h2 {
+  margin: 0 0 4px;
+  font-size: 1.9rem;
+  color: var(--text-primary);
 }
 
-.home-artist-info-block h1 {
-  margin: 0 0 10px 0;
-  font-size: 1.8rem;
-}
-
-.home-artist-genre {
+.spotlight-genres {
   margin: 0;
-  font-size: 1.1rem;
-  color: #1254c4;
-  font-weight: 500;
+  font-size: 0.88rem;
+  color: var(--text-muted);
 }
 
-.home-artist-descr-block {
-  flex-grow: 1;
-  text-align: left;
-}
-
-.home-artist-profile h2 {
-  margin: 0 0 10px 0;
-  font-size: 1.3rem;
-  color: #333;
-}
-
-.home-artist-descr {
+.spotlight-bio {
+  margin: 0 0 20px;
+  color: var(--text-secondary);
+  font-size: 0.96rem;
   line-height: 1.6;
-  color: #555;
+}
+
+.spotlight-link {
+  color: var(--accent-primary);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.94rem;
+}
+
+.spotlight-link:hover {
+  text-decoration: underline;
+}
+
+.spotlight-works {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.spotlight-work-card {
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  overflow: hidden;
+  background-color: var(--bg-page);
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.spotlight-work-card:hover {
+  transform: translateY(-3px);
+}
+
+.spotlight-work-img {
+  height: 160px;
+  background-color: var(--bg-muted);
+}
+
+.spotlight-work-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.spotlight-work-meta {
+  padding: 10px 12px;
+}
+
+.spotlight-work-meta h4 {
+  margin: 0 0 4px;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spotlight-work-meta span {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--accent-primary);
+}
+
+.spotlight-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 40px;
+  background: var(--bg-page);
+  border-radius: 10px;
+  color: var(--text-muted);
+}
+
+/* Sekcijų antraštės */
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-bottom: 24px;
+  gap: 16px;
+}
+
+.section-header h2 {
+  margin: 0 0 4px;
+  font-size: 2rem;
+  color: var(--text-primary);
+}
+
+.section-subtitle {
   margin: 0;
+  color: var(--text-muted);
+  font-size: 0.94rem;
 }
 
-@media (max-width: 1024px) {
-  .home-artist-section {
-    padding-bottom: 40px;
-  }
+.view-all-link {
+  color: var(--text-primary);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
 
-  .home-title-block {
-    margin-top: 40px;
-  }
+.view-all-link:hover {
+  text-decoration: underline;
+}
 
-  .home-artist-profile {
-    flex-direction: column;
-    gap: 24px;
-  }
+/* Kūrinių tinklelis (Vinted stiliaus) */
+.featured-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 20px;
+}
 
-  .home-artist-img-info-block {
-    flex-direction: column;
-    text-align: center;
-    align-items: center;
-    width: 100%;
-  }
+.featured-card {
+  background: var(--bg-surface);
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-light);
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    transform 0.2s;
+}
 
-  .home-artist-info-block {
-    text-align: center;
-  }
+.featured-card:hover {
+  border-color: #a1a1aa;
+  transform: translateY(-2px);
+}
 
-  .home-artist-descr-block {
-    text-align: center;
+.card-image-wrapper {
+  position: relative;
+  height: 250px;
+  background: var(--bg-muted);
+}
+
+.card-image-wrapper img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-category {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--text-primary);
+  padding: 3px 9px;
+  border-radius: 5px;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.card-details {
+  padding: 14px 16px;
+}
+
+.card-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.card-price {
+  font-weight: 700;
+  font-size: 1.08rem;
+  color: var(--text-primary);
+}
+
+.card-shipping {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.card-details h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.card-author {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+/* Kūrėjų tinklelis */
+.artists-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 18px;
+}
+
+.artist-mini-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  padding: 24px 18px;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    transform 0.2s;
+}
+
+.artist-mini-card:hover {
+  border-color: #a1a1aa;
+  transform: translateY(-2px);
+}
+
+.artist-mini-avatar {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-bottom: 12px;
+  border: 1px solid var(--border-light);
+}
+
+.artist-mini-card h4 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+  color: var(--text-primary);
+}
+
+.artist-mini-genre {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+/* Apatinis kvietimas */
+.cta-minimal {
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  padding: 36px 40px;
+  margin-bottom: 48px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.cta-minimal h2 {
+  margin: 0 0 6px;
+  font-size: 1.8rem;
+  color: var(--text-primary);
+}
+
+.cta-minimal p {
+  margin: 0;
+  color: var(--text-secondary);
+  max-width: 560px;
+}
+
+.loading-state {
+  text-align: center;
+  padding: 40px;
+  color: var(--text-muted);
+}
+.home-sold-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background-color: #18181b;
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 5px;
+}
+@media (max-width: 900px) {
+  .artist-spotlight {
+    grid-template-columns: 1fr;
   }
 }
 
-@media (max-width: 48px) {
-  .home-title-block {
-    margin-top: 30px;
-    margin-bottom: 15px;
-    padding: 0 15px;
+@media (max-width: 600px) {
+  .hero-minimal-inner h1 {
+    font-size: 2.15rem;
   }
 
-  .home-main-title {
-    font-size: 1.5rem;
-    text-align: center;
+  .spotlight-works {
+    grid-template-columns: 1fr;
   }
 
-  .home-artist-card-wrapper {
-    padding: 0 15px;
-  }
-
-  .home-artist-card {
-    padding: 24px 16px;
-    border-radius: 16px;
-  }
-
-  .home-artist-profile {
-    gap: 20px;
-  }
-
-  .home-artist-avatar {
-    width: 140px;
-    height: 140px;
-  }
-
-  .home-artist-info-block h1 {
-    font-size: 1.4rem;
-  }
-
-  .home-artist-genre {
-    font-size: 0.95rem;
-  }
-
-  .home-artist-profile h2 {
-    font-size: 1.1rem;
-    text-align: center;
-  }
-
-  .home-artist-descr {
-    font-size: 0.9rem;
-    text-align: center;
-    line-height: 1.5;
+  .section-header {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

@@ -1,90 +1,81 @@
-import { useState, useEffect } from "react";
-import {
-  BrowserRouter as Router,
-  Routes,
-  Route,
-  Navigate,
-} from "react-router-dom";
-import "./App.css";
-
-import Header from "./components/Header";
-import Padding from "./components/Padding";
-import Login from "./components/Login";
-import Register from "./components/Register";
+import React, { useState, useEffect } from "react";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Home from "./pages/Home";
-import About from "./pages/About";
+import Header from "./components/Header";
 import Menininkai from "./pages/Menininkai";
-import MenininkasInfo from "./pages/Menininkas_info";
+import Footer from "./components/Footer";
 import MenininkuDarbai from "./pages/MenininkuDarbai";
 import DarboInfo from "./pages/DarboInfo";
-import AddProduct from "./pages/AddProduct";
-import SearchResults from "./pages/Search";
+import MenininkasInfo from "./pages/Menininkas_info";
+import Login from "./components/Login";
+import Register from "./components/Register";
 import Profilis from "./pages/Profilis";
+import AddProduct from "./pages/AddProduct";
 import Isigyti from "./pages/Isigyti";
+import "./App.css";
 
-function App() {
-  const [user, setUser] = useState(null);
+const ProtectedRoute = ({ user, children }) => {
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+};
+
+const App = () => {
+  const [user, setUser] = useState(() => {
+    try {
+      const savedUser = localStorage.getItem("user");
+      return savedUser ? JSON.parse(savedUser) : null;
+    } catch {
+      return null;
+    }
+  });
 
   useEffect(() => {
-    const savedUser = localStorage.getItem("user");
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
+    const handleStorageChange = () => {
+      const savedUser = localStorage.getItem("user");
+      setUser(savedUser ? JSON.parse(savedUser) : null);
+    };
+    window.addEventListener("storage", handleStorageChange);
+    return () => window.removeEventListener("storage", handleStorageChange);
   }, []);
 
-  const handleLoginSuccess = (userData) => {
-    setUser(userData);
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    setUser(null);
-  };
-
   return (
-    <Router>
+    <BrowserRouter>
       <div className="app-wrapper">
-        <Header user={user} onLogout={handleLogout} />
+        <Header user={user} setUser={setUser} />
         <main className="main-content">
           <Routes>
             <Route path="/" element={<Home />} />
-            <Route
-              path="/login"
-              element={
-                user ? (
-                  <Navigate to="/" />
-                ) : (
-                  <Login onLoginSuccess={handleLoginSuccess} />
-                )
-              }
-            />
-            <Route path="/register" element={<Register />} />
             <Route path="/menininkai" element={<Menininkai />} />
-            <Route path="/apie" element={<About />} />
-            <Route path="/produktai/:id" element={<DarboInfo />} />
-            <Route path="/ikelti-preke" element={<AddProduct />} />
-            <Route path="/Menininkų-darbai" element={<MenininkuDarbai />} />
             <Route path="/menininkai/:id" element={<MenininkasInfo />} />
-            <Route path="/paieska" element={<SearchResults />} />
-            <Route path="/Isigyti" element={<Isigyti />} />
+            <Route path="/menininku-darbai" element={<MenininkuDarbai />} />
+            <Route path="/menininku-darbai/:id" element={<DarboInfo />} />
+            <Route path="/login" element={<Login setUser={setUser} />} />
+            <Route path="/register" element={<Register />} />
             <Route
               path="/profilis"
               element={
-                user ? (
+                <ProtectedRoute user={user}>
                   <Profilis user={user} setUser={setUser} />
-                ) : (
-                  <Navigate to="/login" />
-                )
+                </ProtectedRoute>
               }
             />
+            <Route
+              path="/ikelti-preke"
+              element={
+                <ProtectedRoute user={user}>
+                  <AddProduct user={user} />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/isigyti" element={<Isigyti />} />
           </Routes>
         </main>
-
-        <Padding />
+        <Footer />
       </div>
-    </Router>
+    </BrowserRouter>
   );
-}
+};
 
 export default App;

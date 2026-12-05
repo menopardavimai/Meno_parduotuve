@@ -2,7 +2,7 @@ import { useState } from "react";
 import "./Login.css";
 import { useNavigate } from "react-router-dom";
 
-const Login = ({ onLoginSuccess }) => {
+const Login = ({ setUser, onLoginSuccess }) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -24,7 +24,8 @@ const Login = ({ onLoginSuccess }) => {
         localStorage.setItem("token", data.token);
         localStorage.setItem("user", JSON.stringify(data.user));
 
-        onLoginSuccess(data.user);
+        if (setUser) setUser(data.user);
+        if (onLoginSuccess) onLoginSuccess(data.user);
         navigate("/");
       } else {
         setError(data.message || "Prisijungti nepavyko");
@@ -39,6 +40,7 @@ const Login = ({ onLoginSuccess }) => {
       <div className="login-content">
         <div className="login-header-zone">
           <h2 className="login-title">Prisijungimas</h2>
+          <p className="login-subtitle">Sveiki sugrįžę į meno erdvę</p>
           {error && <p className="login-error-text">{error}</p>}
         </div>
         <form onSubmit={handleSubmit}>
@@ -66,7 +68,7 @@ const Login = ({ onLoginSuccess }) => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              placeholder="******"
+              placeholder="••••••••"
             />
           </div>
           <div className="login-btn-zone">

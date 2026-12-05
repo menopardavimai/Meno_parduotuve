@@ -1,151 +1,180 @@
-import { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
+import { NavLink, Link, useNavigate } from "react-router-dom";
+import { MENO_ZANRAI } from "../constants/genres";
 import "./Header.css";
-import { Link, useNavigate } from "react-router-dom";
 
-const Header = ({ user, onLogout }) => {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchType, setSearchType] = useState("products");
-  const [genreQuery, setGenreQuery] = useState("");
+const Header = ({ user, setUser }) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const dropdownRef = useRef(null);
   const navigate = useNavigate();
+
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    setUser(null);
+    setMenuOpen(false);
+    navigate("/");
+  };
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const handleSearch = (e) => {
     e.preventDefault();
-
-    navigate(
-      `/paieska?type=${searchType}&query=${encodeURIComponent(searchQuery)}&genre=${encodeURIComponent(genreQuery)}`,
-    );
+    if (searchTerm.trim()) {
+      navigate(
+        `/menininku-darbai?paieska=${encodeURIComponent(searchTerm.trim())}`,
+      );
+      setSearchTerm("");
+      setMenuOpen(false);
+    }
   };
 
-  const MENO_ZANRAI = [
-    "Tapyba",
-    "Grafika",
-    "Skulptūra",
-    "Fotografija",
-    "Keramika",
-    "Tekstilė",
-    "Skaitmeninis menas",
-    "Kita",
-  ];
-
   return (
-    <div className="header-main-box">
-      <div className="header-logo-zone">
-        <Link to="/">
-          <img src="/logo.png" alt="logotipas" className="header-logo-img" />
-        </Link>
-      </div>
+    <header className="site-header">
+      <div className="header-inner">
+        <div className="header-left">
+          <Link to="/" className="site-logo" onClick={() => setMenuOpen(false)}>
+            <img src="/logo.png" alt="Logo" />
+          </Link>
 
-      <div className="header-nav-zone">
-        <div className="header-navigation">
-          <nav>
-            <ul className="header-btn-list">
-              <li className="header-nav-btn">
-                <Link to="/">Pagrindinis</Link>
-              </li>
-              <li className="header-nav-btn">
-                <Link to="/menininkai">Menininkai</Link>
-              </li>
-              <li className="header-nav-btn">
-                <Link to="/Menininkų-darbai">Menininkų darbai</Link>
-              </li>
-              <li className="header-nav-btn">
-                <Link to="/apie">Apie</Link>
-              </li>
-            </ul>
+          <button
+            className={`burger-btn ${menuOpen ? "open" : ""}`}
+            onClick={() => setMenuOpen(!menuOpen)}
+            aria-label="Meniu"
+          >
+            <span />
+            <span />
+            <span />
+          </button>
+
+          <nav className={`header-nav ${menuOpen ? "mobile-open" : ""}`}>
+            <NavLink to="/" end onClick={() => setMenuOpen(false)}>
+              Pagrindinis
+            </NavLink>
+            <NavLink to="/menininkai" onClick={() => setMenuOpen(false)}>
+              Menininkai
+            </NavLink>
+
+            <div className="nav-dropdown" ref={dropdownRef}>
+              <div className="nav-dropdown-trigger">
+                <NavLink
+                  to="/menininku-darbai"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setDropdownOpen(false);
+                  }}
+                >
+                  Menininkų darbai
+                </NavLink>
+                <button
+                  type="button"
+                  className={`dropdown-arrow ${dropdownOpen ? "rotated" : ""}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setDropdownOpen(!dropdownOpen);
+                  }}
+                  aria-label="Žanrai"
+                >
+                  ▼
+                </button>
+              </div>
+
+              {dropdownOpen && (
+                <div className="dropdown-menu">
+                  <Link
+                    to="/menininku-darbai"
+                    className="dropdown-item dropdown-item--all"
+                    onClick={() => {
+                      setDropdownOpen(false);
+                      setMenuOpen(false);
+                    }}
+                  >
+                    Visi darbai
+                  </Link>
+                  {MENO_ZANRAI.map((zanras) => (
+                    <Link
+                      key={zanras}
+                      to={`/menininku-darbai?zanras=${encodeURIComponent(zanras)}`}
+                      className="dropdown-item"
+                      onClick={() => {
+                        setDropdownOpen(false);
+                        setMenuOpen(false);
+                      }}
+                    >
+                      {zanras}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           </nav>
         </div>
 
-        <div className="header-search-zone">
-          <form onSubmit={handleSearch} className="header-search-form">
-            <div>
-              <select
-                value={searchType}
-                onChange={(e) => {
-                  setSearchType(e.target.value);
-                  setGenreQuery("");
-                }}
-                className="header-search-select"
-              >
-                <option value="products">Kūriniai</option>
-                <option value="artists">Menininkai</option>
-              </select>
-            </div>
+        <form className="header-search-form" onSubmit={handleSearch}>
+          <input
+            type="text"
+            placeholder="Ieškoti kūrinių ar autorių..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="header-search-input"
+          />
+          <button type="submit" className="header-search-btn">
+            🔍
+          </button>
+        </form>
 
-            <div>
-              <select
-                value={genreQuery}
-                onChange={(e) => setGenreQuery(e.target.value)}
-                className="header-search-select header-genre-select"
-              >
-                <option value="">Visi žanrai</option>
-                {MENO_ZANRAI.map((z, indeksas) => (
-                  <option key={indeksas} value={z}>
-                    {z}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <input
-                type="text"
-                placeholder="Raktinis žodis..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="header-search-input"
-              />
-            </div>
-            <div>
-              <button type="submit" className="header-search-btn">
-                <img src="/icons/search.png" alt="paieška" />
-              </button>
-            </div>
-          </form>
-        </div>
-
-        <div className="header-auth-zone">
+        <div className="header-actions">
           {user ? (
-            <div className="header-logged-in-block">
-              <button
-                onClick={() => navigate("/ikelti-preke")}
-                className="header-link-btn"
+            <div className="user-logged-in-nav">
+              <Link
+                to="/ikelti-preke"
+                className="btn-upload-work"
+                onClick={() => setMenuOpen(false)}
               >
-                Įkelti prekę
-              </button>
-              <button onClick={onLogout} className="header-link-btn">
+                + Įkelti darbą
+              </Link>
+              <Link
+                to="/profilis"
+                className="btn-profile-link"
+                onClick={() => setMenuOpen(false)}
+              >
+                <span className="user-avatar-mini">👤</span> {user.vardas}
+              </Link>
+              <button onClick={handleLogout} className="btn-logout">
                 Atsijungti
               </button>
-              <div
-                className="header-profile-click"
-                onClick={() => navigate("/profilis")}
-              >
-                <img
-                  src={user.profileImage || "/icons/default-avatar.png"}
-                  alt="Profilio nuotrauka"
-                  className="header-profile-avatar"
-                />
-                <span className="header-username">Sveiki, {user.vardas}</span>
-              </div>
             </div>
           ) : (
-            <div className="header-logged-in-block">
-              <button
-                onClick={() => navigate("/login")}
-                className="header-link-btn"
+            <>
+              <Link
+                to="/login"
+                className="btn-login"
+                onClick={() => setMenuOpen(false)}
               >
                 Prisijungti
-              </button>
-              <button
-                onClick={() => navigate("/register")}
-                className="header-link-btn"
+              </Link>
+              <Link
+                to="/register"
+                className="btn-register"
+                onClick={() => setMenuOpen(false)}
               >
                 Registruotis
-              </button>
-            </div>
+              </Link>
+            </>
           )}
         </div>
       </div>
-    </div>
+    </header>
   );
 };
 

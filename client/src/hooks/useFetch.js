@@ -1,38 +1,40 @@
 import { useState, useEffect } from "react";
 
-const useFetch = (url, options = null) => {
+export const useFetch = (url) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    let isMounted = true;
+    if (!url) return;
+
+    const controller = new AbortController();
     setLoading(true);
+    setError(null);
 
-    fetch(url, options)
-      .then((res) => {
-        if (!res.ok) throw new Error(`Klaida: ${res.status}`);
-        return res.json();
-      })
-      .then((data) => {
-        if (isMounted) {
-          setData(data);
-          setError(null);
+    const fetchData = async () => {
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        if (!response.ok) {
+          throw new Error(`Serverio klaida: ${response.status}`);
         }
-      })
-      .catch((err) => {
-        if (isMounted) setError(err.message);
-      })
-      .finally(() => {
-        if (isMounted) setLoading(false);
-      });
-
-    return () => {
-      isMounted = false;
+        const result = await response.json();
+        setData(result);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          setError(err.message);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
     };
+
+    fetchData();
+
+    return () => controller.abort();
   }, [url]);
 
-  return { data, loading, error, setData };
+  return { data, loading, error };
 };
-
-export default useFetch;

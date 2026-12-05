@@ -1,126 +1,143 @@
 import express from "express";
-import UserModel from "../models/UserModel.js";
-import { protect } from "../middleware/authMiddleware.js";
 import multer from "multer";
-import path from "path";
+import UserModel from "../models/UserModel.js";
+import ProductModel from "../models/ProductModel.js";
+import { protect } from "../middleware/authMiddleware.js";
+import { uploadBufferToCloudinary } from "../utils/cloudinary.js";
 
 const router = express.Router();
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, "uploads/");
-  },
-  filename: function (req, file, cb) {
-    cb(
-      null,
-      Date.now() +
-        "-" +
-        Math.round(Math.random() * 1e9) +
-        path.extname(file.originalname),
-    );
-  },
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
 });
-
-const upload = multer({ storage: storage });
 
 router.get("/", async (req, res) => {
   try {
-    const naudotojai = await UserModel.find({});
-    res.json(naudotojai);
+    const users = await UserModel.find({}).select("-password");
+    res.json(users);
   } catch (error) {
-    res.status(500).json({ message: "Klaida" });
-  }
-});
-
-router.get("/savaites-menininkas", async (req, res) => {
-  try {
-    const visiVartotojai = await UserModel.find({});
-
-    if (visiVartotojai.length === 0) {
-      return res
-        .status(404)
-        .json({ message: "Sistemoje nėra užregistruotų menininkų" });
-    }
-
-    const dabartinėData = new Date();
-    const pirmaMetųDiena = new Date(dabartinėData.getFullYear(), 0, 1);
-    const praėjusiosDienos = Math.floor(
-      (dabartinėData - pirmaMetųDiena) / (24 * 60 * 60 * 1000),
-    );
-    const savaitesNumeris = Math.ceil(
-      (praėjusiosDienos + pirmaMetųDiena.getDay() + 1) / 7,
-    );
-
-    const indeksas = savaitesNumeris % visiVartotojai.length;
-    const savaitesMenininkas = visiVartotojai[indeksas];
-
-    res.json(savaitesMenininkas);
-  } catch (error) {
-    res.status(500).json({ message: "Nepavyko gauti savaitės menininko" });
+    res.status(500).json({ message: "Klaida gaunant vartotojus" });
   }
 });
 
 router.get("/search", async (req, res) => {
   try {
     const { vardas } = req.query;
-    if (!vardas)
-      return res.status(400).json({ message: "Nenurodytas paieškos žodis" });
+    if (!vardas) {
+      return res.status(400).json({ message: "Nenurodytas vardas" });
+    }
 
-    const naudotojas = await UserModel.findOne({
-      name: { $regex: new RegExp(vardas.trim(), "i") },
-    });
-    if (!naudotojas) return res.status(404).json({ message: "Nerastas" });
+    const user = await UserModel.findOne({
+      name: { $regex: new RegExp(`^${vardas}$`, "i") },
+    }).select("-password");
+
+    if (!user) {
+      return res.status(404).json({ message: "Autorius nerastas" });
+    }
+
     res.json({
-      id: naudotojas._id,
-      vardas: naudotojas.name,
-      zanrai: naudotojas.zanrai || [],
-      nuotrauka: naudotojas.profileImage,
-      email: naudotojas.email,
-      telefonas: naudotojas.telefonas,
+      id: user._id,
+      vardas: user.name,
+      elPastas: user.email,
+      telefonas: user.telefonas || "",
+      zanrai: user.zanrai || [],
+      aprasymas: user.aprasymas || "",
+      nuotrauka: user.profileImage,
+      noriSavaitesMenininko: user.noriSavaitesMenininko || false,
     });
   } catch (error) {
-    res.status(500).json({ message: "Klaida" });
+    res.status(500).json({ message: "Serverio klaida ieškant autoriaus" });
   }
 });
 
 router.put("/:id", protect, upload.single("profileImage"), async (req, res) => {
   try {
-    if (req.params.id !== req.userId) {
+    if (String(req.userId) !== String(req.params.id)) {
       return res
         .status(403)
-        .json({ message: "Draudžiama redaguoti svetimą profilį" });
+        .json({ success: false, message: "Galite redaguoti tik savo profilį" });
     }
 
-    const { name, email, telefonas, zanrai, aprasymas } = req.body;
+    const { name, email, telefonas, zanrai, aprasymas, noriSavaitesMenininko } =
+      req.body;
 
-    let updateData = {
-      name,
-      email,
-      telefonas,
-      aprasymas,
-    };
+    const user = await UserModel.findById(req.params.id);
+    if (!user) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Vartotojas nerastas" });
+    }
 
-    if (zanrai) {
-      updateData.zanrai =
-        typeof zanrai === "string" ? zanrai.split(",") : zanrai;
-    } else {
-      updateData.zanrai = [];
+    const senasVardas = user.name;
+
+    if (email && email !== user.email) {
+      const emailTaken = await UserModel.findOne({ email });
+      if (emailTaken) {
+        return res.status(400).json({
+          success: false,
+          message: "Šis el. paštas jau naudojamas kito vartotojo",
+        });
+      }
+      user.email = email;
+    }
+
+    if (name) user.name = name;
+    if (telefonas !== undefined) user.telefonas = telefonas;
+    if (aprasymas !== undefined) user.aprasymas = aprasymas;
+
+    if (noriSavaitesMenininko !== undefined) {
+      user.noriSavaitesMenininko =
+        noriSavaitesMenininko === true || noriSavaitesMenininko === "true";
+    }
+
+    if (zanrai !== undefined) {
+      try {
+        user.zanrai = typeof zanrai === "string" ? JSON.parse(zanrai) : zanrai;
+      } catch {
+        user.zanrai = [zanrai];
+      }
     }
 
     if (req.file) {
-      const PORT = process.env.PORT || 5000;
-      updateData.profileImage = `http://localhost:${PORT}/uploads/${req.file.filename}`;
+      const uploaded = await uploadBufferToCloudinary(
+        req.file.buffer,
+        "meno-erdve/profiliai",
+      );
+      user.profileImage = uploaded.secure_url;
     }
 
-    const updatedUser = await UserModel.findByIdAndUpdate(
-      req.params.id,
-      updateData,
-      { new: true },
-    );
+    await user.save();
 
-    res.json({ success: true, user: updatedUser });
+    if (name && name !== senasVardas) {
+      await ProductModel.updateMany(
+        {
+          $or: [
+            { autoriusId: user._id },
+            { autorius: new RegExp(`^${senasVardas}$`, "i") },
+          ],
+        },
+        { $set: { autorius: user.name, autoriusId: user._id } },
+      );
+    }
+
+    res.json({
+      success: true,
+      user: {
+        id: user._id,
+        vardas: user.name,
+        email: user.email,
+        profileImage: user.profileImage,
+        telefonas: user.telefonas || "",
+        zanrai: user.zanrai || [],
+        aprasymas: user.aprasymas || "",
+        noriSavaitesMenininko: user.noriSavaitesMenininko || false,
+      },
+    });
   } catch (error) {
-    console.error("Klaida atnaujinant profilį:", error);
-    res.status(500).json({ message: "Nepavyko atnaujinti profilio" });
+    console.error("Profilio atnaujinimo klaida:", error);
+    res
+      .status(500)
+      .json({ success: false, message: "Nepavyko atnaujinti profilio" });
   }
 });
 

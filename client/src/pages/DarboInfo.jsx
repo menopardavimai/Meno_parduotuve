@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import "./DarboInfo.css";
-import ContactModal from "../components/ContactModal";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const DarboInfo = () => {
   const { id } = useParams();
@@ -11,11 +12,9 @@ const DarboInfo = () => {
   const [loading, setLoading] = useState(true);
   const [pagrindineFoto, setPagrindineFoto] = useState("");
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
-
   useEffect(() => {
     setLoading(true);
-    fetch("http://localhost:5000/api/products")
+    fetch(`${API_URL}/api/products`)
       .then((res) => res.json())
       .then((productsData) => {
         const surastasProduktas = productsData.find((p) => p.id === Number(id));
@@ -30,7 +29,7 @@ const DarboInfo = () => {
           }
 
           return fetch(
-            `http://localhost:5000/api/users/search?vardas=${encodeURIComponent(surastasProduktas.autorius)}`,
+            `${API_URL}/api/users/search?vardas=${encodeURIComponent(surastasProduktas.autorius)}`,
           )
             .then((res) => {
               if (!res.ok) throw new Error("Autorius nerastas");
@@ -42,17 +41,12 @@ const DarboInfo = () => {
               }
             })
             .catch(() => {
-              console.log(
-                "Autorius nerastas sistemoje, naudojami laikinieji duomenys.",
-              );
               setMenininkas({
                 vardas: surastasProduktas.autorius,
                 zanras: "Menininkas",
                 nuotrauka:
                   "https://api.dicebear.com/7.x/bottts/svg?seed=" +
                   surastasProduktas.autorius,
-                email: "Nenurodytas",
-                telefonas: "Nenurodytas",
               });
             });
         }
@@ -108,23 +102,25 @@ const DarboInfo = () => {
             <p className="product-info-author">
               Kūrinio autorius: {produktas.autorius}
             </p>
-            <p className="product-info-price">
-              Kūrinio kaina: {produktas.kaina} €
-            </p>
+            <p className="product-info-price">{produktas.kaina} €</p>
             <p>Žanras: {produktas.kategorija}</p>
+            {produktas.matmenys && <p>Matmenys: {produktas.matmenys}</p>}
+            {produktas.metai && <p>Metai: {produktas.metai}</p>}
           </div>
           <div className="product-info-description">
             <p className="product-info-description-title">Aprašymas</p>
             <p className="product-info-description-text">{produktas.aprasas}</p>
           </div>
         </div>
+
         <button
           className="product-info-buy-btn"
+          disabled={produktas.isParduotas}
           onClick={() =>
-            navigate("/Isigyti", { state: { produktas, pagrindineFoto } })
+            navigate("/isigyti", { state: { produktas, pagrindineFoto } })
           }
         >
-          Įsigyti
+          {produktas.isParduotas ? "Kūrinys parduotas" : "Įsigyti"}
         </button>
       </div>
 
@@ -149,14 +145,16 @@ const DarboInfo = () => {
                 }}
               />
             </div>
-            <div className="product-info-artist-actions">
-              <button
-                className="product-info-artist-btn"
-                onClick={() => navigate(`/menininkai/${menininkas.id || id}`)}
-              >
-                Daugiau info
-              </button>
-            </div>
+            {menininkas.id && (
+              <div className="product-info-artist-actions">
+                <button
+                  className="product-info-artist-btn"
+                  onClick={() => navigate(`/menininkai/${menininkas.id}`)}
+                >
+                  Daugiau info
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

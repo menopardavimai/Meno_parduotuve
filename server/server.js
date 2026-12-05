@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
+import fs from "fs";
 import { authRoutes } from "./routes/auth.js";
 import productRoutes from "./routes/productRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
@@ -10,6 +11,8 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
 dotenv.config();
+
+fs.mkdirSync("uploads", { recursive: true });
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -47,6 +50,7 @@ app.post("/api/login", async (req, res) => {
     const token = jwt.sign(
       { userId: user._id, email: user.email },
       process.env.JWT_SECRET || "super_slaptas",
+      { expiresIn: "7d" },
     );
 
     return res.json({
@@ -60,6 +64,7 @@ app.post("/api/login", async (req, res) => {
         telefonas: user.telefonas || "",
         zanrai: user.zanrai || [],
         aprasymas: user.aprasymas || "",
+        noriSavaitesMenininko: user.noriSavaitesMenininko || false,
       },
     });
   } catch (error) {

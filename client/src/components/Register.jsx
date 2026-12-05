@@ -1,218 +1,204 @@
-import { useState } from "react";
+import React, { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { MENO_ZANRAI } from "../constants/genres";
 import "./Register.css";
-import { useNavigate } from "react-router-dom";
 
-const Register = ({ onRegisterSuccess }) => {
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
+const Register = () => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [profileImage, setProfileImage] = useState(null);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [selectedZanrai, setSelectedZanrai] = useState([]);
-  const [aprasymas, setAprasymas] = useState("");
   const [telefonas, setTelefonas] = useState("");
+  const [zanrai, setZanrai] = useState([]);
+  const [aprasymas, setAprasymas] = useState("");
+  const [noriSavaitesMenininko, setNoriSavaitesMenininko] = useState(false);
+  const [profileImage, setProfileImage] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
   const navigate = useNavigate();
+
+  const toggleZanras = (zanras) => {
+    if (zanrai.includes(zanras)) {
+      setZanrai(zanrai.filter((z) => z !== zanras));
+    } else {
+      setZanrai([...zanrai, zanras]);
+    }
+  };
+
+  const handleImageChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setProfileImage(file);
+      setImagePreview(URL.createObjectURL(file));
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    setSuccess("");
-
-    if (password !== confirmPassword) {
-      return setError("Slaptažodžiai nesutampa");
-    }
+    setLoading(true);
 
     try {
       const formData = new FormData();
       formData.append("name", name);
       formData.append("email", email);
       formData.append("password", password);
-      formData.append("zanrai", selectedZanrai.join(","));
-      formData.append("aprasymas", aprasymas.replace(/\r/g, "").slice(0, 990));
       formData.append("telefonas", telefonas);
+      formData.append("zanrai", JSON.stringify(zanrai));
+      formData.append("aprasymas", aprasymas);
+      formData.append("noriSavaitesMenininko", noriSavaitesMenininko);
+
       if (profileImage) {
         formData.append("profileImage", profileImage);
       }
-      const response = await fetch("http://localhost:5000/api/auth/register", {
+
+      const response = await fetch(`${API_URL}/api/auth/register`, {
         method: "POST",
         body: formData,
       });
-      const data = await response.json();
-      if (response.ok) {
-        setSuccess("Registracija sėkminga!");
-        if (onRegisterSuccess) onRegisterSuccess(data.user);
-        setTimeout(() => navigate("/login"), 1500);
-      } else {
-        setError(data.message || "Registracija nepavyko");
-      }
-    } catch (error) {
-      setError("Serverio klaida. Bandykite vėliau");
-    }
-  };
 
-  const MENO_ZANRAI = [
-    "Tapyba",
-    "Grafika",
-    "Skulptūra",
-    "Fotografija",
-    "Keramika",
-    "Tekstilė",
-    "Skaitmeninis menas",
-    "Iliustracija",
-    "Kita",
-  ];
-  const handleGenreChange = (zanras) => {
-    if (selectedZanrai.includes(zanras)) {
-      setSelectedZanrai(selectedZanrai.filter((z) => z !== zanras));
-    } else {
-      setSelectedZanrai([...selectedZanrai, zanras]);
+      const data = await response.json();
+
+      if (data.success) {
+        navigate("/login");
+      } else {
+        setError(data.message || "Registracijos klaida");
+      }
+    } catch (err) {
+      setError("Serverio klaida. Bandykite vėliau.");
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="register-module">
+    <div className="register-wrapper">
       <div className="register-content">
-        <div className="register-header-zone">
-          <h2>Registracija</h2>
-          {error && <p className="register-error-text">{error}</p>}
-          {success && <p className="register-success-text">{success}</p>}
+        <div className="register-header">
+          <h2>Sukurti paskyrą</h2>
+          <p>Prisijunkite prie menininkų ir meno mylėtojų bendruomenės</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="register-form">
-          <div className="register-input-group">
-            <label className="register-label">Vardas Pavardė</label>
+        {error && <div className="register-error">{error}</div>}
+
+        <form className="register-form" onSubmit={handleSubmit}>
+          <div className="register-avatar-section">
+            <img
+              src={
+                imagePreview ||
+                `https://api.dicebear.com/7.x/bottts/svg?seed=${name || "artist"}`
+              }
+              alt="Profilio peržiūra"
+              className="register-avatar-preview"
+            />
+            <label className="register-avatar-label">
+              Pasirinkti profilio nuotrauką
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleImageChange}
+                hidden
+              />
+            </label>
+          </div>
+
+          <div className="form-group">
+            <label>Vardas arba slapyvardis *</label>
             <input
-              id="reg-name"
               type="text"
-              className="register-input-field"
+              placeholder="Pvz., Aistė Kazlauskaitė"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              placeholder="Vardas Pavardė"
             />
           </div>
-          <div className="register-input-group">
-            <label className="register-label">El. paštas</label>
+
+          <div className="form-group">
+            <label>El. paštas *</label>
             <input
-              id="reg-email"
               type="email"
-              className="register-input-field"
+              placeholder="vardas@pavyzdys.lt"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              placeholder="pvz@menas.lt"
             />
           </div>
-          <div className="register-input-group">
-            <label className="register-label">Telefono numeris</label>
+
+          <div className="form-group">
+            <label>Slaptažodis *</label>
             <input
-              id="reg-phone"
-              type="tel"
-              className="register-input-field"
-              value={telefonas}
-              onChange={(e) => setTelefonas(e.target.value)}
-              required
-              placeholder="+37060000000"
-            />
-          </div>
-          <div className="register-input-group">
-            <label className="register-label">Slaptažodis</label>
-            <input
-              id="reg-password"
               type="password"
-              className="register-input-field"
+              placeholder="Sukurkite slaptažodį"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              placeholder="******"
             />
           </div>
-          <div className="register-input-group">
-            <label className="register-label">Pakartokite slaptažodį</label>
+
+          <div className="form-group">
+            <label>Telefono numeris</label>
             <input
-              id="reg-confirm-password"
-              type="password"
-              className="register-input-field"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              placeholder="******"
+              type="tel"
+              placeholder="+37060000000"
+              value={telefonas}
+              onChange={(e) => setTelefonas(e.target.value)}
             />
           </div>
-          <div className="register-input-group">
-            <label className="register-label">Profilio nuotrauka</label>
-            <input
-              id="reg-profile-image"
-              type="file"
-              accept="image/*"
-              className="register-input-field"
-              onChange={(e) => setProfileImage(e.target.files[0])}
-            />
-          </div>
-          <div className="register-input-group">
-            <label>Jūsų meno žanrai (galima kelis):</label>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: "10px",
-                marginTop: "5px",
-              }}
-            >
-              {MENO_ZANRAI.map((z, i) => (
-                <label
-                  key={i}
-                  style={{
-                    display: "flex",
-                    gap: "8px",
-                    fontSize: "14px",
-                    cursor: "pointer",
-                  }}
-                >
+
+          <div className="form-group">
+            <label>Kūrybos žanrai (jei esate menininkas)</label>
+            <div className="register-genres-grid">
+              {MENO_ZANRAI.map((z) => (
+                <label key={z} className="register-genre-item">
                   <input
                     type="checkbox"
-                    checked={selectedZanrai.includes(z)}
-                    onChange={() => handleGenreChange(z)}
+                    checked={zanrai.includes(z)}
+                    onChange={() => toggleZanras(z)}
                   />
-                  {z}
+                  <span>{z}</span>
                 </label>
               ))}
             </div>
           </div>
-          <div className="register-input-group">
-            <label className="register-label" htmlFor="aprasymas">
-              Kūrybos aprašymas
-            </label>
+
+          <div className="form-group">
+            <label>Trumpas prisistatymas</label>
             <textarea
-              id="aprasymas"
-              name="aprasymas"
-              className="register-textarea"
+              rows="3"
+              placeholder="Papasakokite apie save arba savo kūrybą..."
               value={aprasymas}
               onChange={(e) => setAprasymas(e.target.value)}
-              rows="4"
-              maxLength={990}
             />
           </div>
-          <small style={{}} className="register-input-description">
-            Liko simbolių: {990 - aprasymas.length}
-          </small>
-          <div className="register-btn-zone">
-            <button type="submit" className="register-submit-btn">
-              Registruotis
-            </button>
+
+          <div className="form-group">
+            <label className="spotlight-checkbox-card">
+              <input
+                type="checkbox"
+                checked={noriSavaitesMenininko}
+                onChange={(e) => setNoriSavaitesMenininko(e.target.checked)}
+              />
+              <div>
+                <strong>Dalyvauti „Savaitės menininko“ rubrikoje</strong>
+                <p>
+                  Esu kūrėjas (-a) ir noriu, kad mano profilis bei darbai būtų
+                  pristatyti pagrindiniame puslapyje.
+                </p>
+              </div>
+            </label>
           </div>
+
+          <button type="submit" className="register-btn" disabled={loading}>
+            {loading ? "Kuriama paskyra..." : "Registruotis"}
+          </button>
         </form>
 
-        <div className="register-has-account-zone">
-          <div className="register-has-account-box">
-            <p className="register-has-account-text">Jau turite paskyrą?</p>
-            <p className="register-login-link">
-              <span onClick={() => navigate("/login")}>Prisijunkite</span>
-            </p>
-          </div>
-        </div>
+        <p className="register-footer-text">
+          Jau turite paskyrą? <Link to="/login">Prisijunkite</Link>
+        </p>
       </div>
     </div>
   );
