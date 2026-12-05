@@ -60,15 +60,24 @@ const Register = () => {
         body: formData,
       });
 
-      const data = await response.json();
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(
+          `Serveris grąžino ne JSON (${response.status}): ${text.slice(0, 120)}`,
+        );
+      }
 
-      if (data.success) {
+      if (response.ok && data.success) {
         navigate("/login");
       } else {
-        setError(data.message || "Registracijos klaida");
+        setError(data.message || `Registracijos klaida (${response.status})`);
       }
     } catch (err) {
-      setError("Serverio klaida. Bandykite vėliau.");
+      console.error("Registracijos klaida:", err);
+      setError(err.message || "Serverio klaida. Bandykite vėliau.");
     } finally {
       setLoading(false);
     }
