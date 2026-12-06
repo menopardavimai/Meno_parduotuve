@@ -1,9 +1,10 @@
-import "./about.css";
+import "./About.css";
 
 const About = () => {
   return (
-    <div className="about-container">
+    <section className="about-container" aria-labelledby="about-heading">
       <div className="about-description-box">
+        <h2 id="about-heading">Apie platformą</h2>
         <p>
           Mūsų platforma veikia tiesioginio pardavimo principu, kuris suteikia
           visišką laisvę tiek kūrėjui, tiek meno ieškotojui. Kiekvienas
@@ -16,7 +17,7 @@ const About = () => {
           greitas ir prieinamas kiekvienam, vertinančiam tikrumą.
         </p>
       </div>
-    </div>
+    </section>
   );
 };
 

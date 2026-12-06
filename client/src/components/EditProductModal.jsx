@@ -70,6 +70,12 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
       return;
     }
 
+    const productId = product.id || product._id;
+    if (!productId) {
+      setKlaida("Nerastas kūrinio identifikatorius.");
+      return;
+    }
+
     setSaving(true);
     try {
       const formData = new FormData();
@@ -89,7 +95,7 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
         formData.append("nuotraukos", file);
       });
 
-      const response = await fetch(`${API_URL}/api/products/${product.id}`, {
+      const response = await fetch(`${API_URL}/api/products/${productId}`, {
         method: "PUT",
         headers: {
           Authorization: `Bearer ${localStorage.getItem("token")}`,
@@ -97,16 +103,26 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
         body: formData,
       });
 
-      const data = await response.json();
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(
+          `Serverio klaida (${response.status}): ${text.slice(0, 120)}`,
+        );
+      }
 
       if (response.ok && data.success && data.product) {
         onSaved(data.product);
         onClose();
       } else {
-        setKlaida(data.message || "Nepavyko atnaujinti kūrinio.");
+        setKlaida(
+          data.message || `Nepavyko atnaujinti kūrinio (${response.status}).`,
+        );
       }
     } catch (err) {
-      setKlaida("Serverio klaida redaguojant kūrinį.");
+      setKlaida(err.message || "Serverio klaida redaguojant kūrinį.");
     } finally {
       setSaving(false);
     }

@@ -5,6 +5,31 @@ import EditProductModal from "../components/EditProductModal";
 import "./Profilis.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024;
+const FALLBACK_ARTWORK_IMG =
+  "https://placehold.co/500x500?text=Nera+Nuotraukos";
+
+const getImageUrl = (imgPath) => {
+  if (!imgPath) return "";
+  if (
+    imgPath.startsWith("http://") ||
+    imgPath.startsWith("https://") ||
+    imgPath.startsWith("blob:")
+  ) {
+    return imgPath;
+  }
+  return `${API_URL}${imgPath.startsWith("/") ? "" : "/"}${imgPath}`;
+};
+
+const extractProducts = (raw) => {
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === "object") {
+    for (const key of ["products", "darbai", "data"]) {
+      if (Array.isArray(raw[key])) return raw[key];
+    }
+  }
+  return [];
+};
 
 const Profilis = () => {
   const navigate = useNavigate();
@@ -27,13 +52,13 @@ const Profilis = () => {
   const [zinute, setZinute] = useState({ tekstas: "", tipas: "" });
   const [loading, setLoading] = useState(false);
 
-  const getImageUrl = (imgPath) => {
-    if (!imgPath) return "";
-    if (imgPath.startsWith("http://") || imgPath.startsWith("https://")) {
-      return imgPath;
-    }
-    return `${API_URL}${imgPath.startsWith("/") ? "" : "/"}${imgPath}`;
-  };
+  useEffect(() => {
+    return () => {
+      if (previewUrl && previewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
 
   useEffect(() => {
     const storedUser = localStorage.getItem("user");
@@ -44,54 +69,80 @@ const Profilis = () => {
       return;
     }
 
-    const parsedUser = JSON.parse(storedUser);
+    let parsedUser = null;
+    try {
+      parsedUser = JSON.parse(storedUser);
+    } catch {
+      localStorage.removeItem("user");
+      navigate("/prisijungti");
+      return;
+    }
+
+    if (!parsedUser || typeof parsedUser !== "object") {
+      navigate("/prisijungti");
+      return;
+    }
+
     setUser(parsedUser);
     setName(parsedUser.vardas || parsedUser.name || "");
     setEmail(parsedUser.email || "");
     setTelefonas(parsedUser.telefonas || "");
-    setZanrai(parsedUser.zanrai || []);
+    setZanrai(Array.isArray(parsedUser.zanrai) ? parsedUser.zanrai : []);
     setAprasas(parsedUser.aprasymas || "");
-    setNoriSavaitesMenininko(parsedUser.noriSavaitesMenininko || false);
-    setPreviewUrl(parsedUser.profileImage || "");
+    setNoriSavaitesMenininko(Boolean(parsedUser.noriSavaitesMenininko));
+    setPreviewUrl(parsedUser.profileImage || parsedUser.nuotrauka || "");
+
+    const controller = new AbortController();
 
     const fetchProducts = async () => {
       try {
-        const res = await fetch(`${API_URL}/api/products`);
-        if (res.ok) {
-          const allProducts = await res.json();
-          const userId = parsedUser.id || parsedUser._id;
-          const userName = (parsedUser.vardas || parsedUser.name || "")
-            .trim()
-            .toLowerCase();
-          const userEmail = (parsedUser.email || "").trim().toLowerCase();
+        const res = await fetch(`${API_URL}/api/products`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
 
-          const mine = allProducts.filter((p) => {
-            if (
-              p.autoriusId &&
-              userId &&
-              String(p.autoriusId) === String(userId)
-            ) {
-              return true;
-            }
-            return (p.autorius || "").trim().toLowerCase() === userName;
-          });
-          setManoDarbai(mine);
+        const rawProducts = await res.json();
+        if (controller.signal.aborted) return;
 
-          const bought = allProducts.filter(
-            (p) =>
-              p.isParduotas &&
-              p.uzsakymas &&
-              userEmail &&
-              (p.uzsakymas.elPastas || "").trim().toLowerCase() === userEmail,
+        const allProducts = extractProducts(rawProducts);
+        const userId = parsedUser.id || parsedUser._id;
+        const userName = (parsedUser.vardas || parsedUser.name || "")
+          .trim()
+          .toLowerCase();
+        const userEmail = (parsedUser.email || "").trim().toLowerCase();
+
+        const mine = allProducts.filter((p) => {
+          if (
+            p?.autoriusId &&
+            userId &&
+            String(p.autoriusId) === String(userId)
+          ) {
+            return true;
+          }
+          return (
+            userName && (p?.autorius || "").trim().toLowerCase() === userName
           );
-          setPirktiDarbai(bought);
-        }
+        });
+        setManoDarbai(mine);
+
+        const bought = allProducts.filter(
+          (p) =>
+            p?.isParduotas &&
+            p?.uzsakymas &&
+            userEmail &&
+            (p.uzsakymas.elPastas || "").trim().toLowerCase() === userEmail,
+        );
+        setPirktiDarbai(bought);
       } catch (err) {
-        console.error("Klaida gaunant kūrinius:", err);
+        if (err.name !== "AbortError") {
+          console.error("Klaida gaunant kūrinius:", err);
+        }
       }
     };
 
     fetchProducts();
+
+    return () => controller.abort();
   }, [navigate]);
 
   const handleGenreToggle = (genre) => {
@@ -101,11 +152,32 @@ const Profilis = () => {
   };
 
   const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setProfileImageFile(file);
-      setPreviewUrl(URL.createObjectURL(file));
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setZinute({
+        tekstas: "Pasirinkite nuotraukos failą (JPG, PNG, WEBP ir pan.).",
+        tipas: "error",
+      });
+      return;
     }
+
+    if (file.size > MAX_AVATAR_SIZE_BYTES) {
+      setZinute({
+        tekstas: "Profilio nuotrauka negali būti didesnė nei 5 MB.",
+        tipas: "error",
+      });
+      return;
+    }
+
+    setZinute({ tekstas: "", tipas: "" });
+    if (previewUrl && previewUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(previewUrl);
+    }
+
+    setProfileImageFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
   };
 
   const handleSaveProfile = async (e) => {
@@ -115,38 +187,48 @@ const Profilis = () => {
 
     try {
       const formData = new FormData();
-      formData.append("name", name);
-      formData.append("email", email);
-      formData.append("telefonas", telefonas);
-      formData.append("aprasymas", aprasymas);
+      formData.append("name", name.trim());
+      formData.append("email", email.trim());
+      formData.append("telefonas", telefonas.trim());
+      formData.append("aprasymas", aprasymas.trim());
       formData.append("zanrai", JSON.stringify(zanrai));
-      formData.append("noriSavaitesMenininko", noriSavaitesMenininko);
+      formData.append("noriSavaitesMenininko", String(noriSavaitesMenininko));
 
       if (profileImageFile) {
         formData.append("profileImage", profileImageFile);
       }
 
-      const userId = user.id || user._id;
+      const userId = user?.id || user?._id;
+      const token = localStorage.getItem("token");
       const response = await fetch(`${API_URL}/api/users/${userId}`, {
         method: "PUT",
         headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          Authorization: `Bearer ${token}`,
         },
         body: formData,
       });
 
-      const data = await response.json();
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(
+          `Serveris grąžino ne JSON (${response.status}): ${text.slice(0, 120)}`,
+        );
+      }
 
-      if (response.ok && data.success) {
+      if (response.ok && (data.success || data.user)) {
+        const serverUser = data.user || {};
         const updatedUser = {
           ...user,
-          ...data.user,
-          vardas: data.user.vardas || data.user.name || name,
+          ...serverUser,
+          vardas: serverUser.vardas || serverUser.name || name.trim(),
         };
         localStorage.setItem("user", JSON.stringify(updatedUser));
         setUser(updatedUser);
         setProfileImageFile(null);
-        setPreviewUrl(updatedUser.profileImage || "");
+        setPreviewUrl(updatedUser.profileImage || updatedUser.nuotrauka || "");
         window.dispatchEvent(new Event("authChange"));
         setZinute({
           tekstas: "Profilis sėkmingai atnaujintas!",
@@ -160,7 +242,7 @@ const Profilis = () => {
       }
     } catch (error) {
       setZinute({
-        tekstas: "Serverio klaida atnaujinant profilį.",
+        tekstas: error.message || "Serverio klaida atnaujinant profilį.",
         tipas: "error",
       });
     } finally {
@@ -172,15 +254,20 @@ const Profilis = () => {
     if (!window.confirm("Ar tikrai norite ištrinti šį kūrinį?")) return;
 
     try {
+      const token = localStorage.getItem("token");
       const res = await fetch(`${API_URL}/api/products/${productId}`, {
         method: "DELETE",
         headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          Authorization: `Bearer ${token}`,
         },
       });
 
       if (res.ok) {
-        setManoDarbai((prev) => prev.filter((item) => item.id !== productId));
+        setManoDarbai((prev) =>
+          prev.filter(
+            (item) => String(item.id || item._id) !== String(productId),
+          ),
+        );
         setZinute({ tekstas: "Kūrinys pašalintas.", tipas: "success" });
       } else {
         setZinute({
@@ -188,7 +275,7 @@ const Profilis = () => {
           tipas: "error",
         });
       }
-    } catch (err) {
+    } catch {
       setZinute({
         tekstas: "Serverio klaida šalinant kūrinį.",
         tipas: "error",
@@ -199,26 +286,44 @@ const Profilis = () => {
   const handleMarkAsShipped = async (productId) => {
     const sekimoKodas = sekimoKodai[productId] || "";
     try {
+      const token = localStorage.getItem("token");
       const res = await fetch(`${API_URL}/api/products/${productId}/issiusta`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ sekimoKodas }),
       });
 
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const text = await res.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = {};
+      }
+
+      if (res.ok && (data.success || data.product)) {
+        const updatedProduct = data.product;
         setManoDarbai((prev) =>
-          prev.map((item) => (item.id === productId ? data.product : item)),
+          prev.map((item) =>
+            String(item.id || item._id) === String(productId)
+              ? updatedProduct || item
+              : item,
+          ),
         );
         setZinute({
           tekstas: "Siuntos būsena atnaujinta į „Išsiųsta“!",
           tipas: "success",
         });
+      } else {
+        setZinute({
+          tekstas: data.message || "Nepavyko atnaujinti siuntos būsenos.",
+          tipas: "error",
+        });
       }
-    } catch (err) {
+    } catch {
       setZinute({
         tekstas: "Nepavyko atnaujinti siuntos būsenos.",
         tipas: "error",
@@ -229,16 +334,20 @@ const Profilis = () => {
   if (!user) return null;
 
   const parduotiDarbai = manoDarbai.filter((d) => d.isParduotas);
+  const avatarSrc = getImageUrl(previewUrl);
 
   return (
     <div className="profilis-page">
       <div className="profilis-header">
         <div className="profilis-avatar-wrapper">
-          {previewUrl ? (
+          {avatarSrc ? (
             <img
-              src={getImageUrl(previewUrl)}
-              alt={name}
+              src={avatarSrc}
+              alt={name || "Profilis"}
               className="profilis-avatar-img"
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
             />
           ) : (
             <div className="profilis-avatar-placeholder">
@@ -272,8 +381,9 @@ const Profilis = () => {
           <h2>Profilio informacija</h2>
           <form onSubmit={handleSaveProfile} className="profilis-form">
             <div className="form-group">
-              <label>Vardas / Menininko slapyvardis</label>
+              <label htmlFor="prof-name">Vardas / Menininko slapyvardis</label>
               <input
+                id="prof-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -282,8 +392,9 @@ const Profilis = () => {
             </div>
 
             <div className="form-group">
-              <label>El. paštas</label>
+              <label htmlFor="prof-email">El. paštas</label>
               <input
+                id="prof-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -292,8 +403,9 @@ const Profilis = () => {
             </div>
 
             <div className="form-group">
-              <label>Telefono numeris</label>
+              <label htmlFor="prof-phone">Telefono numeris</label>
               <input
+                id="prof-phone"
                 type="text"
                 placeholder="+370 600 00000"
                 value={telefonas}
@@ -302,8 +414,13 @@ const Profilis = () => {
             </div>
 
             <div className="form-group">
-              <label>Profilio nuotrauka</label>
-              <input type="file" accept="image/*" onChange={handleFileChange} />
+              <label htmlFor="prof-avatar">Profilio nuotrauka</label>
+              <input
+                id="prof-avatar"
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+              />
             </div>
 
             <div className="form-group">
@@ -323,8 +440,9 @@ const Profilis = () => {
             </div>
 
             <div className="form-group">
-              <label>Apie mane / Kūrybinė biografija</label>
+              <label htmlFor="prof-bio">Apie mane / Kūrybinė biografija</label>
               <textarea
+                id="prof-bio"
                 rows="4"
                 placeholder="Trumpai papasakokite apie savo kūrybą, naudojamas technikas..."
                 value={aprasymas}
@@ -370,103 +488,117 @@ const Profilis = () => {
             </p>
           ) : (
             <div className="my-works-list">
-              {manoDarbai.map((darbas) => (
-                <div key={darbas.id} className="my-work-item">
-                  <img
-                    src={getImageUrl(darbas.nuotraukos?.[0])}
-                    alt={darbas.pavadinimas}
-                    className="my-work-thumb"
-                  />
-                  <div className="my-work-info">
-                    <div className="my-work-title-row">
-                      <h3>{darbas.pavadinimas}</h3>
-                      <span
-                        className={`status-badge ${
-                          darbas.isParduotas ? "sold" : "available"
-                        }`}
-                      >
-                        {darbas.isParduotas ? "Parduotas" : "Parduodamas"}
-                      </span>
-                    </div>
-                    <p className="my-work-meta">
-                      {darbas.kategorija} • <strong>{darbas.kaina} €</strong>
-                    </p>
+              {manoDarbai.map((darbas, index) => {
+                const workId = darbas.id || darbas._id;
+                const workImg =
+                  getImageUrl(darbas.nuotraukos?.[0]) || FALLBACK_ARTWORK_IMG;
 
-                    {darbas.isParduotas && darbas.uzsakymas && (
-                      <div className="order-box">
-                        <p>
-                          <strong>Pirkėjas:</strong>{" "}
-                          {darbas.uzsakymas.pirkejoVardas} (
-                          {darbas.uzsakymas.elPastas})
-                        </p>
-                        <p>
-                          <strong>Pristatymas:</strong>{" "}
-                          {darbas.uzsakymas.kurjeris} —{" "}
-                          {darbas.uzsakymas.adresas}
-                        </p>
-                        <p>
-                          <strong>Būsena:</strong>{" "}
-                          <span className="order-status-text">
-                            {darbas.uzsakymas.busena}
-                          </span>
-                          {darbas.uzsakymas.sekimoKodas &&
-                            ` (Kodas: ${darbas.uzsakymas.sekimoKodas})`}
-                        </p>
+                return (
+                  <div
+                    key={workId || `my-work-${index}`}
+                    className="my-work-item"
+                  >
+                    <img
+                      src={workImg}
+                      alt={darbas.pavadinimas || "Meno kūrinys"}
+                      className="my-work-thumb"
+                      onError={(e) => {
+                        if (e.currentTarget.src !== FALLBACK_ARTWORK_IMG) {
+                          e.currentTarget.src = FALLBACK_ARTWORK_IMG;
+                        }
+                      }}
+                    />
+                    <div className="my-work-info">
+                      <div className="my-work-title-row">
+                        <h3>{darbas.pavadinimas}</h3>
+                        <span
+                          className={`status-badge ${
+                            darbas.isParduotas ? "sold" : "available"
+                          }`}
+                        >
+                          {darbas.isParduotas ? "Parduotas" : "Parduodamas"}
+                        </span>
+                      </div>
+                      <p className="my-work-meta">
+                        {darbas.kategorija} • <strong>{darbas.kaina} €</strong>
+                      </p>
 
-                        {darbas.uzsakymas.busena !== "Išsiųsta" && (
-                          <div className="ship-form-row">
-                            <input
-                              type="text"
-                              placeholder="Siuntos sekimo kodas (nebūtina)"
-                              value={sekimoKodai[darbas.id] || ""}
-                              onChange={(e) =>
-                                setSekimoKodai((prev) => ({
-                                  ...prev,
-                                  [darbas.id]: e.target.value,
-                                }))
-                              }
-                            />
+                      {darbas.isParduotas && darbas.uzsakymas && (
+                        <div className="order-box">
+                          <p>
+                            <strong>Pirkėjas:</strong>{" "}
+                            {darbas.uzsakymas.pirkejoVardas} (
+                            {darbas.uzsakymas.elPastas})
+                          </p>
+                          <p>
+                            <strong>Pristatymas:</strong>{" "}
+                            {darbas.uzsakymas.kurjeris} —{" "}
+                            {darbas.uzsakymas.adresas}
+                          </p>
+                          <p>
+                            <strong>Būsena:</strong>{" "}
+                            <span className="order-status-text">
+                              {darbas.uzsakymas.busena}
+                            </span>
+                            {darbas.uzsakymas.sekimoKodas &&
+                              ` (Kodas: ${darbas.uzsakymas.sekimoKodas})`}
+                          </p>
+
+                          {darbas.uzsakymas.busena !== "Išsiųsta" && (
+                            <div className="ship-form-row">
+                              <input
+                                type="text"
+                                placeholder="Siuntos sekimo kodas (nebūtina)"
+                                value={sekimoKodai[workId] || ""}
+                                onChange={(e) =>
+                                  setSekimoKodai((prev) => ({
+                                    ...prev,
+                                    [workId]: e.target.value,
+                                  }))
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="btn-ship"
+                                onClick={() => handleMarkAsShipped(workId)}
+                              >
+                                Pažymėti kaip išsiųstą
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="my-work-actions">
+                        <Link
+                          to={`/kurinys/${workId}`}
+                          className="btn-view-work"
+                        >
+                          Peržiūrėti
+                        </Link>
+                        {!darbas.isParduotas && (
+                          <>
                             <button
                               type="button"
-                              className="btn-ship"
-                              onClick={() => handleMarkAsShipped(darbas.id)}
+                              className="btn-edit-work"
+                              onClick={() => setRedaguojamasDarbas(darbas)}
                             >
-                              Pažymėti kaip išsiųstą
+                              Redaguoti
                             </button>
-                          </div>
+                            <button
+                              type="button"
+                              className="btn-delete-work"
+                              onClick={() => handleDeleteProduct(workId)}
+                            >
+                              Ištrinti
+                            </button>
+                          </>
                         )}
                       </div>
-                    )}
-
-                    <div className="my-work-actions">
-                      <Link
-                        to={`/kurinys/${darbas.id}`}
-                        className="btn-view-work"
-                      >
-                        Peržiūrėti
-                      </Link>
-                      {!darbas.isParduotas && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn-edit-work"
-                            onClick={() => setRedaguojamasDarbas(darbas)}
-                          >
-                            Redaguoti
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-delete-work"
-                            onClick={() => handleDeleteProduct(darbas.id)}
-                          >
-                            Ištrinti
-                          </button>
-                        </>
-                      )}
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -476,30 +608,44 @@ const Profilis = () => {
         <section className="profilis-card bought-section">
           <h2>Mano įsigyti kūriniai ({pirktiDarbai.length})</h2>
           <div className="my-works-list">
-            {pirktiDarbai.map((darbas) => (
-              <div key={darbas.id} className="my-work-item">
-                <img
-                  src={getImageUrl(darbas.nuotraukos?.[0])}
-                  alt={darbas.pavadinimas}
-                  className="my-work-thumb"
-                />
-                <div className="my-work-info">
-                  <h3>{darbas.pavadinimas}</h3>
-                  <p className="my-work-meta">
-                    Autorius: {darbas.autorius} •{" "}
-                    <strong>
-                      {darbas.uzsakymas?.bendraSuma || darbas.kaina} €
-                    </strong>
-                  </p>
-                  <p className="my-work-meta">
-                    Būsena:{" "}
-                    <strong>{darbas.uzsakymas?.busena || "Užsakyta"}</strong>
-                    {darbas.uzsakymas?.sekimoKodas &&
-                      ` • Sekimo kodas: ${darbas.uzsakymas.sekimoKodas}`}
-                  </p>
+            {pirktiDarbai.map((darbas, index) => {
+              const workId = darbas.id || darbas._id;
+              const workImg =
+                getImageUrl(darbas.nuotraukos?.[0]) || FALLBACK_ARTWORK_IMG;
+
+              return (
+                <div
+                  key={workId || `bought-work-${index}`}
+                  className="my-work-item"
+                >
+                  <img
+                    src={workImg}
+                    alt={darbas.pavadinimas || "Meno kūrinys"}
+                    className="my-work-thumb"
+                    onError={(e) => {
+                      if (e.currentTarget.src !== FALLBACK_ARTWORK_IMG) {
+                        e.currentTarget.src = FALLBACK_ARTWORK_IMG;
+                      }
+                    }}
+                  />
+                  <div className="my-work-info">
+                    <h3>{darbas.pavadinimas}</h3>
+                    <p className="my-work-meta">
+                      Autorius: {darbas.autorius} •{" "}
+                      <strong>
+                        {darbas.uzsakymas?.bendraSuma || darbas.kaina} €
+                      </strong>
+                    </p>
+                    <p className="my-work-meta">
+                      Būsena:{" "}
+                      <strong>{darbas.uzsakymas?.busena || "Užsakyta"}</strong>
+                      {darbas.uzsakymas?.sekimoKodas &&
+                        ` • Sekimo kodas: ${darbas.uzsakymas.sekimoKodas}`}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -508,9 +654,12 @@ const Profilis = () => {
         product={redaguojamasDarbas}
         onClose={() => setRedaguojamasDarbas(null)}
         onSaved={(atnaujintasDarbas) => {
+          const updatedId = atnaujintasDarbas?.id || atnaujintasDarbas?._id;
           setManoDarbai((prev) =>
             prev.map((item) =>
-              item.id === atnaujintasDarbas.id ? atnaujintasDarbas : item,
+              String(item.id || item._id) === String(updatedId)
+                ? atnaujintasDarbas
+                : item,
             ),
           );
           setZinute({

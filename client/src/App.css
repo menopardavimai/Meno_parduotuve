@@ -1,9 +1,19 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 html,
 body {
   margin: 0;
   padding: 0;
   width: 100%;
-  height: 100%;
+  min-height: 100%;
+  overflow-x: hidden;
+  font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+  background-color: var(--bg-page, #ffffff);
+  color: var(--text-primary, #18181b);
 }
 
 .app-wrapper {
@@ -11,10 +21,11 @@ body {
   flex-direction: column;
   min-height: 100vh;
   width: 100%;
+  overflow-x: clip;
 }
 
 .main-content {
   flex: 1;
   width: 100%;
-  box-sizing: border-box;
+  min-width: 0;
 }

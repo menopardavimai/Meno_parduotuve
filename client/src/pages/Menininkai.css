@@ -3,6 +3,7 @@
   max-width: 1440px;
   margin: 0 auto;
   padding: 56px 40px 80px;
+  box-sizing: border-box;
 }
 
 .menininkai-header {
@@ -14,6 +15,7 @@
   margin: 0 0 8px;
   font-size: 2.6rem;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .menininkai-subtitle {
@@ -45,6 +47,8 @@
   display: flex;
   flex-direction: column;
   text-align: center;
+  min-width: 0;
+  box-sizing: border-box;
   transition:
     border-color 0.2s,
     transform 0.2s;
@@ -69,6 +73,7 @@
   border-radius: 50%;
   object-fit: cover;
   border: 1px solid var(--border-light);
+  flex-shrink: 0;
 }
 
 .menininkas-genres {
@@ -81,12 +86,14 @@
 .menininkas-card-body {
   flex: 1;
   margin-bottom: 20px;
+  min-width: 0;
 }
 
 .menininkas-card-body h3 {
   margin: 0 0 8px;
   font-size: 1.22rem;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .menininkas-bio {
@@ -94,6 +101,7 @@
   font-size: 0.92rem;
   color: var(--text-secondary);
   line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .menininkas-card-footer {
@@ -103,6 +111,7 @@
 
 .btn-artist-profile {
   width: 100%;
+  box-sizing: border-box;
   padding: 10px 16px;
   background-color: var(--bg-page);
   color: var(--text-primary);
@@ -114,7 +123,8 @@
   cursor: pointer;
   transition:
     background-color 0.2s,
-    border-color 0.2s;
+    border-color 0.2s,
+    color 0.2s;
 }
 
 .btn-artist-profile:hover {
@@ -129,12 +139,31 @@
   color: var(--text-muted);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .menininkai-container {
-    padding: 36px 20px 60px;
+    padding: 40px 24px 64px;
+  }
+
+  .menininkai-grid {
+    gap: 20px;
+  }
+}
+
+@media (max-width: 480px) {
+  .menininkai-container {
+    padding: 32px 16px 56px;
   }
 
   .menininkai-header h1 {
-    font-size: 2.1rem;
+    font-size: 2rem;
+  }
+
+  .menininkai-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .menininkas-card {
+    padding: 24px 18px 20px;
   }
 }

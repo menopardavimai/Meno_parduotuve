@@ -1,10 +1,12 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./Isigyti.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const FALLBACK_ARTWORK_IMG =
+  "https://placehold.co/500x500?text=Nera+Nuotraukos";
 
-const KURJERIAI = [
+const KURJERIAI = Object.freeze([
   {
     id: "dpd",
     pavadinimas: "DPD kurjeris į namus",
@@ -29,14 +31,18 @@ const KURJERIAI = [
     aprasymas: "Pristatymas visoje Lietuvoje (1–3 d. d.)",
     kaina: 3.99,
   },
-];
+]);
 
 const Isigyti = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const redirectTimerRef = useRef(null);
+
   const [pirkimoSekme, setPirkimoSekme] = useState(false);
+  const [klaida, setKlaida] = useState("");
   const [loading, setLoading] = useState(false);
   const [pasirinktasKurjeris, setPasirinktasKurjeris] = useState(KURJERIAI[0]);
+
   const { produktas, pagrindineFoto } = location.state || {};
 
   const [pirkejas, setPirkejas] = useState({
@@ -45,6 +51,14 @@ const Isigyti = () => {
     telefonas: "",
     adresas: "",
   });
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!produktas) {
     return (
@@ -55,22 +69,35 @@ const Isigyti = () => {
     );
   }
 
-  const galutineKaina = (
-    Number(produktas.kaina) + pasirinktasKurjeris.kaina
-  ).toFixed(2);
+  const productId = produktas.id || produktas._id;
+  const basePrice = Number(produktas.kaina) || 0;
+  const galutineKaina = (basePrice + pasirinktasKurjeris.kaina).toFixed(2);
+  const previewSrc =
+    pagrindineFoto || produktas.nuotraukos?.[0] || FALLBACK_ARTWORK_IMG;
 
   const handleOrderSubmit = async (e) => {
     e.preventDefault();
+    setKlaida("");
+
+    if (!productId) {
+      setKlaida("Trūksta kūrinio identifikatoriaus.");
+      return;
+    }
+
     setLoading(true);
+
     try {
       const response = await fetch(
-        `${API_URL}/api/products/${produktas.id}/pirkti`,
+        `${API_URL}/api/products/${productId}/pirkti`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             pirkejas: {
-              ...pirkejas,
+              vardas: pirkejas.vardas.trim(),
+              elPastas: pirkejas.elPastas.trim(),
+              telefonas: pirkejas.telefonas.trim(),
+              adresas: pirkejas.adresas.trim(),
               kurjeris: pasirinktasKurjeris.pavadinimas,
               pristatymoKaina: pasirinktasKurjeris.kaina,
               bendraSuma: galutineKaina,
@@ -79,17 +106,27 @@ const Isigyti = () => {
         },
       );
 
-      if (response.ok) {
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = {};
+      }
+
+      if (response.ok && data.success !== false) {
         setPirkimoSekme(true);
-        setTimeout(() => {
+        redirectTimerRef.current = setTimeout(() => {
           navigate("/");
         }, 4000);
       } else {
-        alert("Nepavyko užregistruoti užsakymo. Bandykite vėliau.");
+        setKlaida(
+          data.message || "Nepavyko užregistruoti užsakymo. Bandykite vėliau.",
+        );
       }
     } catch (error) {
       console.error(error);
-      alert("Serverio klaida.");
+      setKlaida("Serverio klaida. Bandykite vėliau.");
     } finally {
       setLoading(false);
     }
@@ -123,11 +160,13 @@ const Isigyti = () => {
             <div className="isigyti-photo-wrapper">
               <img
                 className="isigyti-product-photo"
-                src={
-                  pagrindineFoto ||
-                  "https://placehold.co/500x500?text=Nėra+Nuotraukos"
-                }
-                alt={produktas.pavadinimas}
+                src={previewSrc}
+                alt={produktas.pavadinimas || "Meno kūrinys"}
+                onError={(e) => {
+                  if (e.currentTarget.src !== FALLBACK_ARTWORK_IMG) {
+                    e.currentTarget.src = FALLBACK_ARTWORK_IMG;
+                  }
+                }}
               />
             </div>
 
@@ -138,7 +177,7 @@ const Isigyti = () => {
               <div className="summary-lines">
                 <div className="summary-line">
                   <span>Kūrinio kaina</span>
-                  <span>{Number(produktas.kaina).toFixed(2)} €</span>
+                  <span>{basePrice.toFixed(2)} €</span>
                 </div>
                 <div className="summary-line">
                   <span>Pristatymas ({pasirinktasKurjeris.pavadinimas})</span>
@@ -153,13 +192,17 @@ const Isigyti = () => {
           </div>
 
           <div className="Isigyti-buyer-info">
+            {klaida && <div className="add-product-error">{klaida}</div>}
+
             <form className="checkout-form" onSubmit={handleOrderSubmit}>
               <h3>1. Pristatymo būdas</h3>
               <div className="courier-options">
                 {KURJERIAI.map((k) => (
                   <label
                     key={k.id}
-                    className={`courier-card ${pasirinktasKurjeris.id === k.id ? "selected" : ""}`}
+                    className={`courier-card ${
+                      pasirinktasKurjeris.id === k.id ? "selected" : ""
+                    }`}
                   >
                     <input
                       type="radio"

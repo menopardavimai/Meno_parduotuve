@@ -1,50 +1,112 @@
 import express from "express";
+import multer from "multer";
 import ProductModel from "../models/ProductModel.js";
 import UserModel from "../models/UserModel.js";
 import { protect } from "../middleware/authMiddleware.js";
 import { uploadBufferToCloudinary } from "../utils/cloudinary.js";
-import multer from "multer";
 
 const router = express.Router();
+const MAX_FILE_SIZE = 8 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 8 * 1024 * 1024 },
+  limits: { fileSize: MAX_FILE_SIZE, files: 3 },
+  fileFilter: (req, file, cb) => {
+    if (ALLOWED_MIME_TYPES.has(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Leidžiami tik JPG, PNG, WEBP arba GIF paveikslėliai."));
+    }
+  },
 });
+
+const uploadArtworkPhotos = (req, res, next) => {
+  upload.array("nuotraukos", 3)(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({
+        message: err.message || "Nepavyko įkelti nuotraukų.",
+      });
+    }
+    return next();
+  });
+};
+
+const parseProductId = (rawId) => {
+  const num = Number(rawId);
+  return Number.isFinite(num) && num > 0 ? num : null;
+};
 
 const isOwner = (product, user) => {
   if (!product || !user) return false;
   if (product.autoriusId && String(product.autoriusId) === String(user._id)) {
     return true;
   }
-  return product.autorius?.toLowerCase() === user.name?.toLowerCase();
+  return (
+    typeof product.autorius === "string" &&
+    typeof user.name === "string" &&
+    product.autorius.trim().toLowerCase() === user.name.trim().toLowerCase()
+  );
+};
+
+const applyCoverIndex = (urls, coverIndexRaw) => {
+  const list = [...urls];
+  const idx = Number(coverIndexRaw);
+  if (Number.isInteger(idx) && idx > 0 && idx < list.length) {
+    const [selected] = list.splice(idx, 1);
+    list.unshift(selected);
+  }
+  return list;
 };
 
 router.get("/", async (req, res) => {
   try {
-    const produktai = await ProductModel.find();
-    res.json(produktai);
-  } catch (error) {
-    res.status(500).json({ message: "Nepavyko gauti produktų" });
+    const produktai = await ProductModel.find().sort({ id: -1 });
+    return res.json(produktai);
+  } catch {
+    return res.status(500).json({ message: "Nepavyko gauti produktų" });
   }
 });
 
-router.post("/", protect, upload.array("nuotraukos", 3), async (req, res) => {
+router.post("/", protect, uploadArtworkPhotos, async (req, res) => {
   try {
-    const {
-      pavadinimas,
-      kaina,
-      kategorija,
-      matmenys,
-      metai,
-      aprasas,
-      virselioIndeksas,
-    } = req.body;
+    const pavadinimas =
+      typeof req.body?.pavadinimas === "string"
+        ? req.body.pavadinimas.trim()
+        : "";
+    const kategorija =
+      typeof req.body?.kategorija === "string"
+        ? req.body.kategorija.trim()
+        : "";
+    const matmenys =
+      typeof req.body?.matmenys === "string" ? req.body.matmenys.trim() : "";
+    const aprasas =
+      typeof req.body?.aprasas === "string" ? req.body.aprasas.trim() : "";
+    const kainaNum = Number(req.body?.kaina);
+    const metaiNum = req.body?.metai ? Number(req.body.metai) : undefined;
+
+    if (
+      !pavadinimas ||
+      !kategorija ||
+      !aprasas ||
+      !Number.isFinite(kainaNum) ||
+      kainaNum < 0
+    ) {
+      return res
+        .status(400)
+        .json({ message: "Užpildykite visus privalomus kūrinio laukus" });
+    }
 
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({ message: "Būtina įkelti nuotrauką" });
     }
 
-    const user = await UserModel.findById(req.userId);
+    const user = await UserModel.findById(req.userId).select("-password");
     if (!user) {
       return res.status(404).json({ message: "Naudotojas nerastas" });
     }
@@ -54,62 +116,92 @@ router.post("/", protect, upload.array("nuotraukos", 3), async (req, res) => {
         uploadBufferToCloudinary(file.buffer, "meno-erdve/kuriniai"),
       ),
     );
-    let nuotraukuNuorodos = uploadedResults.map((resObj) => resObj.secure_url);
+    const uploadedUrls = uploadedResults
+      .map((resObj) => resObj?.secure_url)
+      .filter(Boolean);
 
-    const pasirinktasIdx = Number(virselioIndeksas) || 0;
-    if (pasirinktasIdx > 0 && pasirinktasIdx < nuotraukuNuorodos.length) {
-      const virselioFoto = nuotraukuNuorodos.splice(pasirinktasIdx, 1)[0];
-      nuotraukuNuorodos.unshift(virselioFoto);
+    if (uploadedUrls.length === 0) {
+      return res
+        .status(500)
+        .json({ message: "Nepavyko gauti nuotraukų nuorodų" });
     }
+
+    const nuotraukuNuorodos = applyCoverIndex(
+      uploadedUrls,
+      req.body?.virselioIndeksas,
+    );
 
     const naujaPreke = new ProductModel({
       id: Date.now(),
       pavadinimas,
-      kaina: Number(kaina),
+      kaina: kainaNum,
       autorius: user.name,
       autoriusId: user._id,
       kategorija,
-      matmenys: matmenys || "",
-      metai: metai ? Number(metai) : undefined,
+      matmenys,
+      metai: metaiNum && Number.isFinite(metaiNum) ? metaiNum : undefined,
       aprasas,
       nuotraukos: nuotraukuNuorodos,
     });
 
     await naujaPreke.save();
-    res.status(201).json({ success: true, preke: naujaPreke });
+    return res.status(201).json({ success: true, preke: naujaPreke });
   } catch (error) {
     console.error("Kūrinio įkėlimo klaida:", error);
-    res.status(500).json({ message: "Serverio klaida įkeliant" });
+    return res.status(500).json({ message: "Serverio klaida įkeliant" });
   }
 });
 
-router.put("/:id", protect, upload.array("nuotraukos", 3), async (req, res) => {
+router.put("/:id", protect, uploadArtworkPhotos, async (req, res) => {
   try {
-    const product = await ProductModel.findOne({ id: Number(req.params.id) });
-    const user = await UserModel.findById(req.userId);
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ message: "Netinkamas kūrinio ID" });
+    }
 
-    if (!product) return res.status(404).json({ message: "Kūrinys nerastas" });
+    const product = await ProductModel.findOne({ id: productId });
+    const user = await UserModel.findById(req.userId).select("-password");
+
+    if (!product) {
+      return res.status(404).json({ message: "Kūrinys nerastas" });
+    }
+    if (!user) {
+      return res.status(404).json({ message: "Naudotojas nerastas" });
+    }
     if (!isOwner(product, user)) {
       return res.status(403).json({ message: "Ne jūsų kūrinys" });
     }
 
-    const {
-      pavadinimas,
-      kaina,
-      aprasas,
-      kategorija,
-      matmenys,
-      metai,
-      esamosNuotraukos,
-      virselioIndeksas,
-    } = req.body;
+    const pavadinimas =
+      typeof req.body?.pavadinimas === "string"
+        ? req.body.pavadinimas.trim()
+        : product.pavadinimas;
+    const kategorija =
+      typeof req.body?.kategorija === "string"
+        ? req.body.kategorija.trim()
+        : product.kategorija;
+    const aprasas =
+      typeof req.body?.aprasas === "string"
+        ? req.body.aprasas.trim()
+        : product.aprasas;
+    const kainaNum =
+      req.body?.kaina !== undefined ? Number(req.body.kaina) : product.kaina;
+
+    if (
+      !pavadinimas ||
+      !kategorija ||
+      !aprasas ||
+      !Number.isFinite(kainaNum) ||
+      kainaNum < 0
+    ) {
+      return res.status(400).json({ message: "Netinkami kūrinio duomenys" });
+    }
 
     let galutinesNuorodos = [];
-    if (esamosNuotraukos) {
-      galutinesNuorodos =
-        typeof esamosNuotraukos === "string"
-          ? [esamosNuotraukos]
-          : esamosNuotraukos;
+    if (req.body?.esamosNuotraukos) {
+      galutinesNuorodos = Array.isArray(req.body.esamosNuotraukos)
+        ? req.body.esamosNuotraukos.filter(Boolean)
+        : [req.body.esamosNuotraukos].filter(Boolean);
     }
 
     if (req.files && req.files.length > 0) {
@@ -118,7 +210,9 @@ router.put("/:id", protect, upload.array("nuotraukos", 3), async (req, res) => {
           uploadBufferToCloudinary(file.buffer, "meno-erdve/kuriniai"),
         ),
       );
-      const naujosNuorodos = uploadedResults.map((resObj) => resObj.secure_url);
+      const naujosNuorodos = uploadedResults
+        .map((resObj) => resObj?.secure_url)
+        .filter(Boolean);
       galutinesNuorodos = [...galutinesNuorodos, ...naujosNuorodos];
     }
 
@@ -133,37 +227,46 @@ router.put("/:id", protect, upload.array("nuotraukos", 3), async (req, res) => {
         .json({ message: "Būtina palikti bent vieną nuotrauką" });
     }
 
-    const pasirinktasIdx = Number(virselioIndeksas) || 0;
-    if (pasirinktasIdx > 0 && pasirinktasIdx < galutinesNuorodos.length) {
-      const virselioFoto = galutinesNuorodos.splice(pasirinktasIdx, 1)[0];
-      galutinesNuorodos.unshift(virselioFoto);
-    }
+    galutinesNuorodos = applyCoverIndex(
+      galutinesNuorodos,
+      req.body?.virselioIndeksas,
+    );
+
+    const metaiNum = req.body?.metai ? Number(req.body.metai) : product.metai;
 
     const updatedProduct = await ProductModel.findOneAndUpdate(
-      { id: Number(req.params.id) },
+      { id: productId },
       {
         pavadinimas,
-        kaina: Number(kaina),
+        kaina: kainaNum,
         aprasas,
         kategorija,
-        matmenys: matmenys !== undefined ? matmenys : product.matmenys,
-        metai: metai ? Number(metai) : product.metai,
+        matmenys:
+          typeof req.body?.matmenys === "string"
+            ? req.body.matmenys.trim()
+            : product.matmenys,
+        metai: metaiNum && Number.isFinite(metaiNum) ? metaiNum : product.metai,
         autoriusId: product.autoriusId || user._id,
         nuotraukos: galutinesNuorodos,
       },
-      { new: true },
+      { new: true, runValidators: true },
     );
 
-    res.json({ success: true, product: updatedProduct });
+    return res.json({ success: true, product: updatedProduct });
   } catch (error) {
     console.error("Kūrinio atnaujinimo klaida:", error);
-    res.status(500).json({ message: "Nepavyko atnaujinti kūrinio" });
+    return res.status(500).json({ message: "Nepavyko atnaujinti kūrinio" });
   }
 });
 
 router.patch("/:id/pirkti", async (req, res) => {
   try {
-    const product = await ProductModel.findOne({ id: Number(req.params.id) });
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ message: "Netinkamas kūrinio ID" });
+    }
+
+    const product = await ProductModel.findOne({ id: productId });
     if (!product) {
       return res.status(404).json({ message: "Kūrinys nerastas" });
     }
@@ -171,66 +274,111 @@ router.patch("/:id/pirkti", async (req, res) => {
       return res.status(400).json({ message: "Šis kūrinys jau parduotas" });
     }
 
-    const { pirkejas } = req.body;
+    const pirkejas = req.body?.pirkejas || {};
+    const shippingFeeRaw = Number(pirkejas.pristatymoKaina);
+    const pristatymoKaina =
+      Number.isFinite(shippingFeeRaw) && shippingFeeRaw >= 0
+        ? shippingFeeRaw
+        : 0;
+    const basePrice = Number(product.kaina) || 0;
+    const bendraSuma = basePrice + pristatymoKaina;
 
     product.isParduotas = true;
     product.uzsakymas = {
-      pirkejoVardas: pirkejas?.vardas || "",
-      elPastas: pirkejas?.elPastas || "",
-      telefonas: pirkejas?.telefonas || "",
-      adresas: pirkejas?.adresas || "",
-      kurjeris: pirkejas?.kurjeris || "",
-      pristatymoKaina: Number(pirkejas?.pristatymoKaina) || 0,
-      bendraSuma: Number(pirkejas?.bendraSuma) || product.kaina,
+      pirkejoVardas:
+        typeof pirkejas.vardas === "string" ? pirkejas.vardas.trim() : "",
+      elPastas:
+        typeof pirkejas.elPastas === "string"
+          ? pirkejas.elPastas.trim().toLowerCase()
+          : "",
+      telefonas:
+        typeof pirkejas.telefonas === "string" ? pirkejas.telefonas.trim() : "",
+      adresas:
+        typeof pirkejas.adresas === "string" ? pirkejas.adresas.trim() : "",
+      kurjeris:
+        typeof pirkejas.kurjeris === "string" ? pirkejas.kurjeris.trim() : "",
+      pristatymoKaina,
+      bendraSuma,
       busena: "Laukiama išsiuntimo",
       sekimoKodas: "",
       data: new Date(),
     };
 
     await product.save();
-    res.json({ success: true, product });
-  } catch (error) {
-    res.status(500).json({ message: "Serverio klaida atliekant pirkimą" });
+    return res.json({ success: true, product });
+  } catch {
+    return res
+      .status(500)
+      .json({ message: "Serverio klaida atliekant pirkimą" });
   }
 });
 
 router.patch("/:id/issiusta", protect, async (req, res) => {
   try {
-    const product = await ProductModel.findOne({ id: Number(req.params.id) });
-    const user = await UserModel.findById(req.userId);
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ message: "Netinkamas kūrinio ID" });
+    }
+
+    const product = await ProductModel.findOne({ id: productId });
+    const user = await UserModel.findById(req.userId).select("-password");
 
     if (!product) {
       return res.status(404).json({ message: "Kūrinys nerastas" });
+    }
+    if (!user) {
+      return res.status(404).json({ message: "Naudotojas nerastas" });
     }
     if (!isOwner(product, user)) {
       return res.status(403).json({ message: "Ne jūsų kūrinys" });
     }
 
-    product.uzsakymas.busena = "Išsiųsta";
-    product.uzsakymas.sekimoKodas = req.body.sekimoKodas || "";
+    const sekimoKodas =
+      typeof req.body?.sekimoKodas === "string"
+        ? req.body.sekimoKodas.trim()
+        : "";
+
+    product.uzsakymas = {
+      ...(product.uzsakymas
+        ? product.uzsakymas.toObject?.() || product.uzsakymas
+        : {}),
+      busena: "Išsiųsta",
+      sekimoKodas,
+    };
 
     await product.save();
-    res.json({ success: true, product });
-  } catch (error) {
-    res.status(500).json({ message: "Nepavyko atnaujinti siuntos būsenos" });
+    return res.json({ success: true, product });
+  } catch {
+    return res
+      .status(500)
+      .json({ message: "Nepavyko atnaujinti siuntos būsenos" });
   }
 });
 
 router.delete("/:id", protect, async (req, res) => {
   try {
-    const product = await ProductModel.findOne({ id: Number(req.params.id) });
-    const user = await UserModel.findById(req.userId);
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ message: "Netinkamas kūrinio ID" });
+    }
+
+    const product = await ProductModel.findOne({ id: productId });
+    const user = await UserModel.findById(req.userId).select("-password");
+
     if (!product) {
       return res.status(404).json({ message: "Kūrinys nerastas" });
+    }
+    if (!user) {
+      return res.status(404).json({ message: "Naudotojas nerastas" });
     }
     if (!isOwner(product, user)) {
       return res.status(403).json({ message: "Ne jūsų kūrinys" });
     }
 
-    await ProductModel.findOneAndDelete({ id: Number(req.params.id) });
-    res.json({ success: true, message: "Pašalinta" });
-  } catch (error) {
-    res.status(500).json({ message: "Nepavyko ištrinti" });
+    await ProductModel.findOneAndDelete({ id: productId });
+    return res.json({ success: true, message: "Pašalinta" });
+  } catch {
+    return res.status(500).json({ message: "Nepavyko ištrinti" });
   }
 });
 

@@ -4,13 +4,25 @@ import dotenv from "dotenv";
 dotenv.config();
 
 const seedDB = async () => {
+  const mongoUri = process.env.MONGO_DATABASE;
+
+  if (!mongoUri) {
+    console.error("Klaida: nenustatytas MONGO_DATABASE aplinkos kintamasis.");
+    process.exitCode = 1;
+    return;
+  }
+
   try {
-    await mongoose.connect(process.env.MONGO_DATABASE);
+    await mongoose.connect(mongoUri);
     console.log("Sėkmingai prisijungta prie MongoDB!");
-    mongoose.connection.close();
+    process.exitCode = 0;
   } catch (error) {
-    console.error("Klaida:", error);
-    mongoose.connection.close();
+    console.error("Klaida jungiantis prie MongoDB:", error);
+    process.exitCode = 1;
+  } finally {
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.connection.close();
+    }
   }
 };
 

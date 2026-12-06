@@ -21,23 +21,30 @@ const ProtectedRoute = ({ user, children }) => {
   return children;
 };
 
+const readStoredUser = () => {
+  try {
+    const savedUser = localStorage.getItem("user");
+    return savedUser ? JSON.parse(savedUser) : null;
+  } catch {
+    return null;
+  }
+};
+
 const App = () => {
-  const [user, setUser] = useState(() => {
-    try {
-      const savedUser = localStorage.getItem("user");
-      return savedUser ? JSON.parse(savedUser) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState(readStoredUser);
 
   useEffect(() => {
-    const handleStorageChange = () => {
-      const savedUser = localStorage.getItem("user");
-      setUser(savedUser ? JSON.parse(savedUser) : null);
+    const syncUser = () => {
+      setUser(readStoredUser());
     };
-    window.addEventListener("storage", handleStorageChange);
-    return () => window.removeEventListener("storage", handleStorageChange);
+
+    window.addEventListener("storage", syncUser);
+    window.addEventListener("authChange", syncUser);
+
+    return () => {
+      window.removeEventListener("storage", syncUser);
+      window.removeEventListener("authChange", syncUser);
+    };
   }, []);
 
   return (
@@ -52,6 +59,7 @@ const App = () => {
             <Route path="/menininku-darbai" element={<MenininkuDarbai />} />
             <Route path="/menininku-darbai/:id" element={<DarboInfo />} />
             <Route path="/login" element={<Login setUser={setUser} />} />
+            <Route path="/prisijungti" element={<Login setUser={setUser} />} />
             <Route path="/register" element={<Register />} />
             <Route
               path="/profilis"
@@ -69,7 +77,16 @@ const App = () => {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="/ikelti-kurini"
+              element={
+                <ProtectedRoute user={user}>
+                  <AddProduct user={user} />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/isigyti" element={<Isigyti />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
         <Footer />

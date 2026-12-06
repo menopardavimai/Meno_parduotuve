@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { MENO_ZANRAI } from "../constants/genres";
 import "./Register.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 const Register = () => {
   const [name, setName] = useState("");
@@ -20,20 +21,43 @@ const Register = () => {
 
   const navigate = useNavigate();
 
+  useEffect(() => {
+    return () => {
+      if (imagePreview && imagePreview.startsWith("blob:")) {
+        URL.revokeObjectURL(imagePreview);
+      }
+    };
+  }, [imagePreview]);
+
   const toggleZanras = (zanras) => {
-    if (zanrai.includes(zanras)) {
-      setZanrai(zanrai.filter((z) => z !== zanras));
-    } else {
-      setZanrai([...zanrai, zanras]);
-    }
+    setZanrai((prev) =>
+      prev.includes(zanras)
+        ? prev.filter((z) => z !== zanras)
+        : [...prev, zanras],
+    );
   };
 
   const handleImageChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setProfileImage(file);
-      setImagePreview(URL.createObjectURL(file));
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setError("Pasirinkite nuotraukos failą (JPG, PNG, WEBP ir pan.).");
+      return;
     }
+
+    if (file.size > MAX_AVATAR_SIZE_BYTES) {
+      setError("Profilio nuotrauka negali būti didesnė nei 5 MB.");
+      return;
+    }
+
+    setError("");
+    if (imagePreview && imagePreview.startsWith("blob:")) {
+      URL.revokeObjectURL(imagePreview);
+    }
+
+    setProfileImage(file);
+    setImagePreview(URL.createObjectURL(file));
   };
 
   const handleSubmit = async (e) => {
@@ -43,13 +67,13 @@ const Register = () => {
 
     try {
       const formData = new FormData();
-      formData.append("name", name);
-      formData.append("email", email);
+      formData.append("name", name.trim());
+      formData.append("email", email.trim());
       formData.append("password", password);
-      formData.append("telefonas", telefonas);
+      formData.append("telefonas", telefonas.trim());
       formData.append("zanrai", JSON.stringify(zanrai));
-      formData.append("aprasymas", aprasymas);
-      formData.append("noriSavaitesMenininko", noriSavaitesMenininko);
+      formData.append("aprasymas", aprasymas.trim());
+      formData.append("noriSavaitesMenininko", String(noriSavaitesMenininko));
 
       if (profileImage) {
         formData.append("profileImage", profileImage);
@@ -70,7 +94,7 @@ const Register = () => {
         );
       }
 
-      if (response.ok && data.success) {
+      if (response.ok && (data.success || data.user)) {
         navigate("/login");
       } else {
         setError(data.message || `Registracijos klaida (${response.status})`);
@@ -98,7 +122,9 @@ const Register = () => {
             <img
               src={
                 imagePreview ||
-                `https://api.dicebear.com/7.x/bottts/svg?seed=${name || "artist"}`
+                `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
+                  name.trim() || "artist",
+                )}`
               }
               alt="Profilio peržiūra"
               className="register-avatar-preview"
@@ -115,8 +141,9 @@ const Register = () => {
           </div>
 
           <div className="form-group">
-            <label>Vardas arba slapyvardis *</label>
+            <label htmlFor="reg-name">Vardas arba slapyvardis *</label>
             <input
+              id="reg-name"
               type="text"
               placeholder="Pvz., Aistė Kazlauskaitė"
               value={name}
@@ -126,8 +153,9 @@ const Register = () => {
           </div>
 
           <div className="form-group">
-            <label>El. paštas *</label>
+            <label htmlFor="reg-email">El. paštas *</label>
             <input
+              id="reg-email"
               type="email"
               placeholder="vardas@pavyzdys.lt"
               value={email}
@@ -137,8 +165,9 @@ const Register = () => {
           </div>
 
           <div className="form-group">
-            <label>Slaptažodis *</label>
+            <label htmlFor="reg-password">Slaptažodis *</label>
             <input
+              id="reg-password"
               type="password"
               placeholder="Sukurkite slaptažodį"
               value={password}
@@ -148,8 +177,9 @@ const Register = () => {
           </div>
 
           <div className="form-group">
-            <label>Telefono numeris</label>
+            <label htmlFor="reg-phone">Telefono numeris</label>
             <input
+              id="reg-phone"
               type="tel"
               placeholder="+37060000000"
               value={telefonas}
@@ -174,8 +204,9 @@ const Register = () => {
           </div>
 
           <div className="form-group">
-            <label>Trumpas prisistatymas</label>
+            <label htmlFor="reg-bio">Trumpas prisistatymas</label>
             <textarea
+              id="reg-bio"
               rows="3"
               placeholder="Papasakokite apie save arba savo kūrybą..."
               value={aprasymas}

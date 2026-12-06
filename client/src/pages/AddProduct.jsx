@@ -4,6 +4,8 @@ import { MENO_ZANRAI } from "../constants/genres";
 import "./AddProduct.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const MAX_FILES = 3;
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 const AddProduct = ({ user }) => {
   const navigate = useNavigate();
@@ -19,11 +21,31 @@ const AddProduct = ({ user }) => {
   const [loading, setLoading] = useState(false);
 
   const handleFileChange = (e) => {
-    const selectedFiles = Array.from(e.target.files);
-    if (selectedFiles.length > 3) {
-      setKlaida("Galite įkelti ne daugiau nei 3 nuotraukas.");
+    const selectedFiles = Array.from(e.target.files || []);
+
+    if (selectedFiles.length > MAX_FILES) {
+      setKlaida(`Galite įkelti ne daugiau nei ${MAX_FILES} nuotraukas.`);
       return;
     }
+
+    const invalidType = selectedFiles.find(
+      (file) => !file.type.startsWith("image/"),
+    );
+    if (invalidType) {
+      setKlaida(
+        "Visi pasirinkti failai turi būti nuotraukos (JPG, PNG, WEBP ir pan.).",
+      );
+      return;
+    }
+
+    const tooLarge = selectedFiles.find(
+      (file) => file.size > MAX_FILE_SIZE_BYTES,
+    );
+    if (tooLarge) {
+      setKlaida("Kiekviena nuotrauka negali būti didesnė nei 5 MB.");
+      return;
+    }
+
     setKlaida("");
     setNuotraukos(selectedFiles);
   };
@@ -32,8 +54,20 @@ const AddProduct = ({ user }) => {
     e.preventDefault();
     setKlaida("");
 
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setKlaida("Norėdami įkelti kūrinį, pirmiausia prisijunkite.");
+      return;
+    }
+
     if (nuotraukos.length === 0) {
       setKlaida("Privalote įkelti bent vieną kūrinio nuotrauką.");
+      return;
+    }
+
+    const authorName = user?.vardas || user?.name || "";
+    if (!authorName.trim()) {
+      setKlaida("Nepavyko nustatyti autoriaus vardo. Prisijunkite iš naujo.");
       return;
     }
 
@@ -41,13 +75,13 @@ const AddProduct = ({ user }) => {
 
     try {
       const formData = new FormData();
-      formData.append("pavadinimas", pavadinimas);
-      formData.append("autorius", user.vardas);
-      formData.append("kaina", kaina);
+      formData.append("pavadinimas", pavadinimas.trim());
+      formData.append("autorius", authorName.trim());
+      formData.append("kaina", String(kaina));
       formData.append("kategorija", kategorija);
-      formData.append("matmenys", matmenys);
-      if (metai) formData.append("metai", metai);
-      formData.append("aprasas", aprasas);
+      formData.append("matmenys", matmenys.trim());
+      if (metai) formData.append("metai", String(metai));
+      formData.append("aprasas", aprasas.trim());
 
       nuotraukos.forEach((file) => {
         formData.append("nuotraukos", file);
@@ -56,20 +90,30 @@ const AddProduct = ({ user }) => {
       const response = await fetch(`${API_URL}/api/products`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          Authorization: `Bearer ${token}`,
         },
         body: formData,
       });
 
-      const data = await response.json();
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(
+          `Serveris grąžino ne JSON (${response.status}): ${text.slice(0, 120)}`,
+        );
+      }
 
-      if (data.success) {
+      if (response.ok && (data.success || data.product || data._id)) {
         navigate("/menininku-darbai");
       } else {
-        setKlaida(data.message || "Nepavyko įkelti kūrinio.");
+        setKlaida(
+          data.message || `Nepavyko įkelti kūrinio (${response.status}).`,
+        );
       }
     } catch (err) {
-      setKlaida("Serverio klaida. Bandykite vėliau.");
+      setKlaida(err.message || "Serverio klaida. Bandykite vėliau.");
     } finally {
       setLoading(false);
     }
@@ -87,8 +131,9 @@ const AddProduct = ({ user }) => {
 
         <form className="add-product-form" onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>Kūrinio pavadinimas *</label>
+            <label htmlFor="prod-title">Kūrinio pavadinimas *</label>
             <input
+              id="prod-title"
               type="text"
               placeholder="Pvz., Rudens melancholija"
               value={pavadinimas}
@@ -99,8 +144,9 @@ const AddProduct = ({ user }) => {
 
           <div className="form-row">
             <div className="form-group">
-              <label>Kaina (€) *</label>
+              <label htmlFor="prod-price">Kaina (€) *</label>
               <input
+                id="prod-price"
                 type="number"
                 min="1"
                 step="0.01"
@@ -112,8 +158,9 @@ const AddProduct = ({ user }) => {
             </div>
 
             <div className="form-group">
-              <label>Žanras *</label>
+              <label htmlFor="prod-category">Žanras *</label>
               <select
+                id="prod-category"
                 value={kategorija}
                 onChange={(e) => setKategorija(e.target.value)}
               >
@@ -128,8 +175,11 @@ const AddProduct = ({ user }) => {
 
           <div className="form-row">
             <div className="form-group">
-              <label>Matmenys (pvz., 60 × 80 cm)</label>
+              <label htmlFor="prod-dimensions">
+                Matmenys (pvz., 60 × 80 cm)
+              </label>
               <input
+                id="prod-dimensions"
                 type="text"
                 placeholder="60 × 80 cm"
                 value={matmenys}
@@ -138,8 +188,9 @@ const AddProduct = ({ user }) => {
             </div>
 
             <div className="form-group">
-              <label>Sukūrimo metai</label>
+              <label htmlFor="prod-year">Sukūrimo metai</label>
               <input
+                id="prod-year"
                 type="number"
                 min="1900"
                 max={new Date().getFullYear()}
@@ -151,8 +202,9 @@ const AddProduct = ({ user }) => {
           </div>
 
           <div className="form-group">
-            <label>Kūrinio aprašymas *</label>
+            <label htmlFor="prod-desc">Kūrinio aprašymas *</label>
             <textarea
+              id="prod-desc"
               rows="4"
               placeholder="Aprašykite kūrinio techniką, medžiagas, idėją..."
               value={aprasas}
@@ -162,8 +214,9 @@ const AddProduct = ({ user }) => {
           </div>
 
           <div className="form-group">
-            <label>Nuotraukos (iki 3 vnt.) *</label>
+            <label htmlFor="prod-images">Nuotraukos (iki 3 vnt.) *</label>
             <input
+              id="prod-images"
               type="file"
               accept="image/*"
               multiple
@@ -182,6 +235,7 @@ const AddProduct = ({ user }) => {
             <button
               type="button"
               className="btn-cancel-upload"
+              disabled={loading}
               onClick={() => navigate("/profilis")}
             >
               Atšaukti

@@ -27,11 +27,20 @@ body {
   margin: 0;
   padding: 0;
   width: 100%;
+  min-height: 100%;
+  overflow-x: hidden;
   background-color: var(--bg-page);
   color: var(--text-primary);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   line-height: 1.5;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }
 
 h1,
@@ -47,4 +56,5 @@ h2,
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-x: clip;
 }

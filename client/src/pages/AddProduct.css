@@ -2,6 +2,7 @@
   max-width: 600px;
   margin: 48px auto 80px;
   padding: 0 20px;
+  box-sizing: border-box;
 }
 
 .add-product-box {
@@ -9,6 +10,7 @@
   border: 1px solid var(--border-light);
   border-radius: 12px;
   padding: 36px 32px;
+  box-sizing: border-box;
 }
 
 .add-product-box h1 {
@@ -56,6 +58,8 @@
 .add-product-form input[type="number"],
 .add-product-form select,
 .add-product-form textarea {
+  width: 100%;
+  box-sizing: border-box;
   padding: 11px 14px;
   border: 1px solid var(--border-light);
   border-radius: 8px;
@@ -64,7 +68,14 @@
   background-color: var(--bg-page);
   color: var(--text-primary);
   outline: none;
-  transition: border-color 0.2s;
+  transition:
+    border-color 0.2s,
+    background-color 0.2s;
+}
+
+.add-product-form textarea {
+  resize: vertical;
+  min-height: 96px;
 }
 
 .add-product-form input:focus,
@@ -75,6 +86,8 @@
 }
 
 .file-upload-input {
+  width: 100%;
+  box-sizing: border-box;
   padding: 12px;
   border: 1px dashed var(--border-light);
   border-radius: 8px;
@@ -87,6 +100,7 @@
 .files-selected-info {
   margin: 4px 0 0;
   font-size: 0.85rem;
+  font-weight: 500;
   color: var(--accent-primary);
 }
 
@@ -104,12 +118,19 @@
   border-radius: 8px;
   font-size: 0.94rem;
   font-weight: 600;
+  font-family: var(--font-sans);
   color: var(--text-secondary);
   cursor: pointer;
+  transition: background-color 0.2s;
 }
 
-.btn-cancel-upload:hover {
+.btn-cancel-upload:hover:not(:disabled) {
   background-color: var(--bg-muted);
+}
+
+.btn-cancel-upload:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-submit-upload {
@@ -120,8 +141,11 @@
   border-radius: 8px;
   font-size: 0.94rem;
   font-weight: 600;
+  font-family: var(--font-sans);
   cursor: pointer;
-  transition: background-color 0.2s;
+  transition:
+    background-color 0.2s,
+    opacity 0.2s;
 }
 
 .btn-submit-upload:hover:not(:disabled) {
@@ -133,8 +157,33 @@
   cursor: not-allowed;
 }
 
+@media (max-width: 600px) {
+  .add-product-container {
+    margin: 28px auto 56px;
+    padding: 0 14px;
+  }
+
+  .add-product-box {
+    padding: 24px 18px;
+  }
+
+  .add-product-box h1 {
+    font-size: 1.75rem;
+  }
+}
+
 @media (max-width: 520px) {
   .add-product-form .form-row {
     grid-template-columns: 1fr;
+  }
+
+  .form-actions {
+    flex-direction: column-reverse;
+  }
+
+  .btn-cancel-upload,
+  .btn-submit-upload {
+    width: 100%;
+    text-align: center;
   }
 }

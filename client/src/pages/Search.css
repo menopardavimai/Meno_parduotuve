@@ -9,27 +9,29 @@
 
 .search-page-title {
   font-size: 28px;
-  color: #222;
-  margin-bottom: 5px;
+  color: var(--text-primary, #222222);
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
 }
 
 .search-keyword {
-  color: #1254c4;
+  color: var(--accent-primary, #1254c4);
 }
 
 .search-page-meta {
-  color: #666;
-  margin-bottom: 30px;
+  color: var(--text-muted, #666666);
+  margin: 0 0 30px;
   font-size: 15px;
 }
 
 .search-status,
 .search-no-results {
   text-align: center;
-  padding: 60px;
+  padding: 60px 20px;
   font-size: 18px;
-  color: #555;
+  color: var(--text-secondary, #555555);
   width: 100%;
+  box-sizing: border-box;
 }
 
 .search-artists-grid {
@@ -39,32 +41,38 @@
   width: 100%;
   justify-items: center;
   padding: 20px 0;
+  box-sizing: border-box;
 }
 
 .search-artist-card {
   width: 100%;
   max-width: 250px;
   padding: 20px;
-  border: 1px solid #eee;
+  background-color: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-light, #eeeeee);
   border-radius: 16px;
   text-align: center;
   cursor: pointer;
+  min-width: 0;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
   transition:
     transform 0.2s,
-    box-shadow 0.2s;
+    box-shadow 0.2s,
+    border-color 0.2s;
   box-sizing: border-box;
 }
 
 .search-artist-card:hover {
   transform: translateY(-4px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  border-color: #a1a1aa;
 }
 
 .search-artist-img-frame {
   width: 120px;
   height: 120px;
-  margin: 0 auto 15px auto;
+  margin: 0 auto 15px;
+  flex-shrink: 0;
 }
 
 .search-artist-avatar {
@@ -72,12 +80,43 @@
   height: 100%;
   object-fit: cover;
   border-radius: 50%;
-  border: 1px solid #ddd;
+  border: 1px solid var(--border-light, #dddddd);
+  display: block;
 }
 
 .search-artist-genre {
-  color: #1254c4;
+  color: var(--accent-primary, #1254c4);
   font-weight: 500;
   font-size: 14px;
   margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .search-page {
+    margin: 24px auto 48px;
+    padding: 0 14px;
+    min-height: auto;
+  }
+
+  .search-page-title {
+    font-size: 22px;
+  }
+
+  .search-status,
+  .search-no-results {
+    padding: 40px 14px;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .search-artists-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .search-artist-card {
+    max-width: 100%;
+  }
 }

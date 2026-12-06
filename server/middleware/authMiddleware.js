@@ -1,25 +1,34 @@
 import jwt from "jsonwebtoken";
 
-export const protect = (req, res, next) => {
-  let token;
+const JWT_SECRET = process.env.JWT_SECRET || "super_slaptas";
 
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith("Bearer")
-  ) {
-    try {
-      token = req.headers.authorization.split(" ")[1];
-      const decoded = jwt.verify(
-        token,
-        process.env.JWT_SECRET || "super_slaptas",
-      );
-      req.userId = decoded.userId;
-      next();
-    } catch (error) {
+export const protect = (req, res, next) => {
+  const authHeader = req.headers.authorization;
+
+  if (typeof authHeader !== "string") {
+    return res.status(401).json({ message: "Neautorizuota, nerastas tokenas" });
+  }
+
+  const match = authHeader.trim().match(/^Bearer\s+(\S+)$/i);
+  if (!match) {
+    return res
+      .status(401)
+      .json({ message: "Neautorizuota, netinkamas tokeno formatas" });
+  }
+
+  const token = match[1];
+
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const userId = decoded?.userId || decoded?.id || decoded?._id;
+
+    if (!userId) {
       return res.status(401).json({ message: "Neautorizuota, blogas tokenas" });
     }
-  }
-  if (!token) {
-    return res.status(401).json({ message: "Neautorizuota, nerastas tokenas" });
+
+    req.userId = userId;
+    return next();
+  } catch {
+    return res.status(401).json({ message: "Neautorizuota, blogas tokenas" });
   }
 };

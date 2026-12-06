@@ -2,25 +2,38 @@ import { useState } from "react";
 import "./Login.css";
 import { useNavigate } from "react-router-dom";
 
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 const Login = ({ setUser, onLoginSuccess }) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    setLoading(true);
 
     try {
-      const response = await fetch("http://localhost:5000/api/login", {
+      const response = await fetch(`${API_URL}/api/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const data = await response.json();
 
-      if (data.success) {
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(
+          `Serverio klaida (${response.status}): ${text.slice(0, 120)}`,
+        );
+      }
+
+      if (response.ok && data.success) {
         localStorage.setItem("token", data.token);
         localStorage.setItem("user", JSON.stringify(data.user));
 
@@ -28,10 +41,12 @@ const Login = ({ setUser, onLoginSuccess }) => {
         if (onLoginSuccess) onLoginSuccess(data.user);
         navigate("/");
       } else {
-        setError(data.message || "Prisijungti nepavyko");
+        setError(data.message || `Prisijungti nepavyko (${response.status})`);
       }
     } catch (err) {
-      setError("Serverio klaida. Bandykite vėliau");
+      setError(err.message || "Serverio klaida. Bandykite vėliau");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -63,6 +78,7 @@ const Login = ({ setUser, onLoginSuccess }) => {
             <input
               id="login-password"
               name="password"
+              autoComplete="current-password"
               className="login-input-field"
               type="password"
               value={password}
@@ -72,8 +88,12 @@ const Login = ({ setUser, onLoginSuccess }) => {
             />
           </div>
           <div className="login-btn-zone">
-            <button type="submit" className="login-submit-btn">
-              Prisijungti
+            <button
+              type="submit"
+              className="login-submit-btn"
+              disabled={loading}
+            >
+              {loading ? "Jungiamasi..." : "Prisijungti"}
             </button>
           </div>
         </form>

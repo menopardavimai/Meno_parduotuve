@@ -6,6 +6,7 @@
   grid-template-columns: 1.35fr 0.85fr;
   gap: 32px;
   align-items: start;
+  box-sizing: border-box;
 }
 
 .product-info-card {
@@ -13,6 +14,8 @@
   border: 1px solid var(--border-light);
   border-radius: 12px;
   padding: 28px;
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .product-info-title {
@@ -23,7 +26,7 @@
   margin: 0;
   font-size: 2.2rem;
   color: var(--text-primary);
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .product-info-header-block {
@@ -41,6 +44,7 @@
   border-radius: 10px;
   overflow: hidden;
   margin-bottom: 14px;
+  box-sizing: border-box;
 }
 
 .product-info-main-img {
@@ -66,6 +70,7 @@
     border-color 0.2s,
     opacity 0.2s;
   opacity: 0.75;
+  box-sizing: border-box;
 }
 
 .product-info-gallery-img:hover {
@@ -91,6 +96,7 @@
   margin: 0;
   font-size: 0.95rem;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .product-info-author {
@@ -115,10 +121,12 @@
   color: var(--text-secondary);
   line-height: 1.65;
   font-size: 0.95rem;
+  overflow-wrap: anywhere;
 }
 
 .product-info-buy-btn {
   width: 100%;
+  box-sizing: border-box;
   margin-top: 26px;
   padding: 14px 20px;
   background-color: var(--accent-primary);
@@ -145,6 +153,7 @@
 .product-info-artist-box {
   position: sticky;
   top: 90px;
+  min-width: 0;
 }
 
 .product-info-artist-card {
@@ -157,6 +166,7 @@
   align-items: center;
   text-align: center;
   gap: 14px;
+  box-sizing: border-box;
 }
 
 .product-info-artist-header {
@@ -172,11 +182,13 @@
   margin: 0;
   font-size: 1.35rem;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .product-info-artist-img-frame {
   width: 88px;
   height: 88px;
+  flex-shrink: 0;
 }
 
 .product-info-artist-img {
@@ -185,6 +197,7 @@
   object-fit: cover;
   border-radius: 50%;
   border: 1px solid var(--border-light);
+  box-sizing: border-box;
 }
 
 .product-info-artist-actions {
@@ -194,6 +207,7 @@
 
 .product-info-artist-btn {
   width: 100%;
+  box-sizing: border-box;
   padding: 10px 16px;
   background-color: var(--bg-page);
   color: var(--text-primary);
@@ -201,6 +215,7 @@
   border-radius: 8px;
   font-size: 0.9rem;
   font-weight: 600;
+  font-family: var(--font-sans);
   cursor: pointer;
   transition: background-color 0.2s;
 }
@@ -218,6 +233,8 @@
 @media (max-width: 820px) {
   .product-info-container {
     grid-template-columns: 1fr;
+    gap: 24px;
+    padding: 32px 18px 64px;
   }
 
   .product-info-artist-box {
@@ -226,5 +243,24 @@
 
   .product-info-main-img-wrap {
     height: 320px;
+  }
+}
+
+@media (max-width: 520px) {
+  .product-info-container {
+    padding: 24px 14px 56px;
+  }
+
+  .product-info-card,
+  .product-info-artist-card {
+    padding: 20px 16px;
+  }
+
+  .product-info-title h1 {
+    font-size: 1.7rem;
+  }
+
+  .product-info-main-img-wrap {
+    height: 260px;
   }
 }

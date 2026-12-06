@@ -3,6 +3,18 @@ import { useParams, useNavigate } from "react-router-dom";
 import "./Menininkas_info.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const FALLBACK_ARTWORK_IMG =
+  "https://placehold.co/500x500?text=Nera+Nuotraukos";
+
+const extractList = (raw, keys) => {
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === "object") {
+    for (const key of keys) {
+      if (Array.isArray(raw[key])) return raw[key];
+    }
+  }
+  return [];
+};
 
 const MenininkasInfo = () => {
   const { id } = useParams();
@@ -13,53 +25,112 @@ const MenininkasInfo = () => {
   const [rodytiKontaktus, setRodytiKontaktus] = useState(false);
 
   useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
-    Promise.all([
-      fetch(`${API_URL}/api/users`).then((res) => res.json()),
-      fetch(`${API_URL}/api/products`).then((res) => res.json()),
-    ])
-      .then(([usersData, productsData]) => {
-        const surastas = usersData.find((u) => u._id === id);
-        setMenininkas(surastas);
+    setMenininkas(null);
+    setDarbai([]);
+    setRodytiKontaktus(false);
+
+    const loadArtistAndWorks = async () => {
+      try {
+        const [usersRes, productsRes] = await Promise.all([
+          fetch(`${API_URL}/api/users`, { signal: controller.signal }),
+          fetch(`${API_URL}/api/products`, { signal: controller.signal }),
+        ]);
+
+        if (!usersRes.ok || !productsRes.ok) {
+          throw new Error("Nepavyko gauti duomenų iš serverio.");
+        }
+
+        const [rawUsers, rawProducts] = await Promise.all([
+          usersRes.json(),
+          productsRes.json(),
+        ]);
+
+        if (controller.signal.aborted) return;
+
+        const usersList = extractList(rawUsers, [
+          "users",
+          "menininkai",
+          "data",
+        ]);
+        const productsList = extractList(rawProducts, [
+          "products",
+          "darbai",
+          "data",
+        ]);
+
+        const surastas = usersList.find(
+          (u) => String(u?._id) === String(id) || String(u?.id) === String(id),
+        );
+
+        setMenininkas(surastas || null);
 
         if (surastas) {
-          const menininkoDarbai = productsData.filter(
-            (p) =>
-              p.autorius &&
-              surastas.name &&
-              p.autorius.toLowerCase() === surastas.name.toLowerCase(),
-          );
+          const artistName = (surastas.name || surastas.vardas || "")
+            .trim()
+            .toLowerCase();
+          const menininkoDarbai = artistName
+            ? productsList.filter(
+                (p) =>
+                  typeof p?.autorius === "string" &&
+                  p.autorius.trim().toLowerCase() === artistName,
+              )
+            : [];
           setDarbai(menininkoDarbai);
         }
-      })
-      .catch((err) => console.error("Klaida kraunant duomenis:", err))
-      .finally(() => setLoading(false));
+      } catch (err) {
+        if (err.name !== "AbortError" && !controller.signal.aborted) {
+          console.error("Klaida kraunant duomenis:", err);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadArtistAndWorks();
+
+    return () => controller.abort();
   }, [id]);
 
-  if (loading)
+  if (loading) {
     return <div className="artist-info-status">Kraunama informacija...</div>;
-  if (!menininkas)
+  }
+
+  if (!menininkas) {
     return <div className="artist-info-status">Menininkas nerastas</div>;
+  }
+
+  const artistName = menininkas.name || menininkas.vardas || "Menininkas";
+  const fallbackAvatar = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
+    artistName,
+  )}`;
+  const avatarSrc =
+    menininkas.profileImage || menininkas.nuotrauka || fallbackAvatar;
 
   return (
     <div className="artist-info-container">
       <div className="artist-info-card">
         <img
-          src={
-            menininkas.profileImage ||
-            `https://api.dicebear.com/7.x/bottts/svg?seed=${menininkas.name}`
-          }
-          alt={menininkas.name}
+          src={avatarSrc}
+          alt={artistName}
           className="artist-info-avatar"
+          onError={(e) => {
+            if (e.currentTarget.src !== fallbackAvatar) {
+              e.currentTarget.src = fallbackAvatar;
+            }
+          }}
         />
 
         <div className="artist-info-details">
-          <h1>{menininkas.name}</h1>
+          <h1>{artistName}</h1>
 
           {Array.isArray(menininkas.zanrai) && menininkas.zanrai.length > 0 && (
             <div className="artist-info-genres">
               {menininkas.zanrai.map((z, idx) => (
-                <span key={idx} className="artist-genre-badge">
+                <span key={`${z}-${idx}`} className="artist-genre-badge">
                   {z}
                 </span>
               ))}
@@ -71,8 +142,9 @@ const MenininkasInfo = () => {
           )}
 
           <button
+            type="button"
             className="artist-contact-btn"
-            onClick={() => setRodytiKontaktus(!rodytiKontaktus)}
+            onClick={() => setRodytiKontaktus((prev) => !prev)}
           >
             {rodytiKontaktus ? "Slėpti kontaktus" : "Susisiekti su menininku"}
           </button>
@@ -109,30 +181,39 @@ const MenininkasInfo = () => {
           </p>
         ) : (
           <div className="artist-works-grid">
-            {darbai.map((darbas) => (
-              <div
-                key={darbas.id}
-                className="artist-work-card"
-                onClick={() => navigate(`/menininku-darbai/${darbas.id}`)}
-              >
-                <div className="work-img-wrap">
-                  <img
-                    src={
-                      darbas.nuotraukos?.[0] ||
-                      "https://placehold.co/500x500?text=Nėra+Nuotraukos"
-                    }
-                    alt={darbas.pavadinimas}
-                  />
-                  {darbas.kategorija && (
-                    <span className="work-category">{darbas.kategorija}</span>
-                  )}
+            {darbai.map((darbas, index) => {
+              const workId = darbas.id || darbas._id;
+              const workImg = darbas.nuotraukos?.[0] || FALLBACK_ARTWORK_IMG;
+
+              return (
+                <div
+                  key={workId || `work-${index}`}
+                  className="artist-work-card"
+                  onClick={() =>
+                    workId && navigate(`/menininku-darbai/${workId}`)
+                  }
+                >
+                  <div className="work-img-wrap">
+                    <img
+                      src={workImg}
+                      alt={darbas.pavadinimas || "Meno kūrinys"}
+                      onError={(e) => {
+                        if (e.currentTarget.src !== FALLBACK_ARTWORK_IMG) {
+                          e.currentTarget.src = FALLBACK_ARTWORK_IMG;
+                        }
+                      }}
+                    />
+                    {darbas.kategorija && (
+                      <span className="work-category">{darbas.kategorija}</span>
+                    )}
+                  </div>
+                  <div className="work-card-info">
+                    <h3>{darbas.pavadinimas}</h3>
+                    <p className="work-price">{darbas.kaina} €</p>
+                  </div>
                 </div>
-                <div className="work-card-info">
-                  <h3>{darbas.pavadinimas}</h3>
-                  <p className="work-price">{darbas.kaina} €</p>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

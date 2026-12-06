@@ -3,6 +3,8 @@ import { useParams, useNavigate } from "react-router-dom";
 import "./DarboInfo.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const FALLBACK_ARTWORK_IMG =
+  "https://placehold.co/500x500?text=Nera+Nuotraukos";
 
 const DarboInfo = () => {
   const { id } = useParams();
@@ -13,56 +15,104 @@ const DarboInfo = () => {
   const [pagrindineFoto, setPagrindineFoto] = useState("");
 
   useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
-    fetch(`${API_URL}/api/products`)
-      .then((res) => res.json())
-      .then((productsData) => {
-        const surastasProduktas = productsData.find((p) => p.id === Number(id));
-        setProduktas(surastasProduktas);
+    setProduktas(null);
+    setMenininkas(null);
+    setPagrindineFoto("");
+
+    const loadProductAndArtist = async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/products`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw new Error(`Nepavyko gauti kūrinių (${res.status})`);
+        }
+
+        const rawData = await res.json();
+        const productsList = Array.isArray(rawData)
+          ? rawData
+          : Array.isArray(rawData?.products)
+            ? rawData.products
+            : [];
+
+        const surastasProduktas = productsList.find(
+          (p) => String(p.id) === String(id) || String(p._id) === String(id),
+        );
+
+        if (controller.signal.aborted) return;
+
+        setProduktas(surastasProduktas || null);
 
         if (surastasProduktas) {
-          if (
-            surastasProduktas.nuotraukos &&
-            surastasProduktas.nuotraukos.length > 0
-          ) {
-            setPagrindineFoto(surastasProduktas.nuotraukos[0]);
+          const photos = Array.isArray(surastasProduktas.nuotraukos)
+            ? surastasProduktas.nuotraukos
+            : [];
+          if (photos.length > 0) {
+            setPagrindineFoto(photos[0]);
           }
 
-          return fetch(
-            `${API_URL}/api/users/search?vardas=${encodeURIComponent(surastasProduktas.autorius)}`,
-          )
-            .then((res) => {
-              if (!res.ok) throw new Error("Autorius nerastas");
-              return res.json();
-            })
-            .then((authorData) => {
-              if (authorData && !authorData.message) {
+          if (surastasProduktas.autorius) {
+            try {
+              const authorRes = await fetch(
+                `${API_URL}/api/users/search?vardas=${encodeURIComponent(
+                  surastasProduktas.autorius,
+                )}`,
+                { signal: controller.signal },
+              );
+              if (!authorRes.ok) throw new Error("Autorius nerastas");
+              const authorData = await authorRes.json();
+
+              if (
+                !controller.signal.aborted &&
+                authorData &&
+                !authorData.message
+              ) {
                 setMenininkas(authorData);
               }
-            })
-            .catch(() => {
-              setMenininkas({
-                vardas: surastasProduktas.autorius,
-                zanras: "Menininkas",
-                nuotrauka:
-                  "https://api.dicebear.com/7.x/bottts/svg?seed=" +
-                  surastasProduktas.autorius,
-              });
-            });
+            } catch {
+              if (!controller.signal.aborted) {
+                setMenininkas({
+                  vardas: surastasProduktas.autorius,
+                  zanras: "Menininkas",
+                  nuotrauka: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
+                    surastasProduktas.autorius,
+                  )}`,
+                });
+              }
+            }
+          }
         }
-      })
-      .catch((err) => {
-        console.error("Klaida kraunant duomenis:", err);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+      } catch (err) {
+        if (err.name !== "AbortError" && !controller.signal.aborted) {
+          console.error("Klaida kraunant duomenis:", err);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadProductAndArtist();
+
+    return () => controller.abort();
   }, [id]);
 
-  if (loading)
+  if (loading) {
     return <div className="product-info-status">Kraunama informacija...</div>;
-  if (!produktas)
-    return <div className="product-info-status">Produktas nerastas</div>;
+  }
+
+  if (!produktas) {
+    return <div className="product-info-status">Kūrinys nerastas</div>;
+  }
+
+  const galleryPhotos = Array.isArray(produktas.nuotraukos)
+    ? produktas.nuotraukos
+    : [];
+  const activePhoto =
+    pagrindineFoto || galleryPhotos[0] || FALLBACK_ARTWORK_IMG;
 
   return (
     <div className="product-info-container">
@@ -74,27 +124,39 @@ const DarboInfo = () => {
 
           <div className="product-info-main-img-wrap">
             <img
-              src={
-                pagrindineFoto ||
-                "https://placehold.co/500x500?text=Nėra+Nuotraukos"
-              }
-              alt={produktas.pavadinimas}
+              src={activePhoto}
+              alt={produktas.pavadinimas || "Meno kūrinys"}
               className="product-info-main-img"
+              onError={(e) => {
+                if (e.currentTarget.src !== FALLBACK_ARTWORK_IMG) {
+                  e.currentTarget.src = FALLBACK_ARTWORK_IMG;
+                }
+              }}
             />
           </div>
 
-          <div className="product-info-gallery">
-            {produktas.nuotraukos &&
-              produktas.nuotraukos.map((url, index) => (
+          {galleryPhotos.length > 0 && (
+            <div className="product-info-gallery">
+              {galleryPhotos.map((url, index) => (
                 <img
-                  key={index}
+                  key={`${url}-${index}`}
                   src={url}
                   alt={`Nuotrauka ${index + 1}`}
-                  className={`product-info-gallery-img ${pagrindineFoto === url ? "product-info-gallery-img--active" : ""}`}
+                  className={`product-info-gallery-img ${
+                    activePhoto === url
+                      ? "product-info-gallery-img--active"
+                      : ""
+                  }`}
                   onClick={() => setPagrindineFoto(url)}
+                  onError={(e) => {
+                    if (e.currentTarget.src !== FALLBACK_ARTWORK_IMG) {
+                      e.currentTarget.src = FALLBACK_ARTWORK_IMG;
+                    }
+                  }}
                 />
               ))}
-          </div>
+            </div>
+          )}
         </div>
 
         <div>
@@ -115,9 +177,11 @@ const DarboInfo = () => {
 
         <button
           className="product-info-buy-btn"
-          disabled={produktas.isParduotas}
+          disabled={Boolean(produktas.isParduotas)}
           onClick={() =>
-            navigate("/isigyti", { state: { produktas, pagrindineFoto } })
+            navigate("/isigyti", {
+              state: { produktas, pagrindineFoto: activePhoto },
+            })
           }
         >
           {produktas.isParduotas ? "Kūrinys parduotas" : "Įsigyti"}
@@ -136,20 +200,27 @@ const DarboInfo = () => {
                 className="product-info-artist-img"
                 src={
                   menininkas.nuotrauka ||
-                  "https://api.dicebear.com/7.x/bottts/svg?seed=default"
+                  `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
+                    menininkas.vardas || "default",
+                  )}`
                 }
-                alt={menininkas.vardas}
+                alt={menininkas.vardas || "Menininkas"}
                 onError={(e) => {
-                  e.target.src =
+                  const fallbackAvatar =
                     "https://api.dicebear.com/7.x/bottts/svg?seed=err";
+                  if (e.currentTarget.src !== fallbackAvatar) {
+                    e.currentTarget.src = fallbackAvatar;
+                  }
                 }}
               />
             </div>
-            {menininkas.id && (
+            {(menininkas.id || menininkas._id) && (
               <div className="product-info-artist-actions">
                 <button
                   className="product-info-artist-btn"
-                  onClick={() => navigate(`/menininkai/${menininkas.id}`)}
+                  onClick={() =>
+                    navigate(`/menininkai/${menininkas.id || menininkas._id}`)
+                  }
                 >
                   Daugiau info
                 </button>

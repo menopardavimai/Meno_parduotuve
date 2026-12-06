@@ -3,6 +3,7 @@
   max-width: 1440px;
   margin: 0 auto;
   padding: 56px 40px 80px;
+  box-sizing: border-box;
 }
 
 .darbai-header {
@@ -14,6 +15,7 @@
   margin: 0 0 8px;
   font-size: 2.6rem;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .darbai-subtitle {
@@ -34,10 +36,12 @@
   position: relative;
   width: 100%;
   max-width: 480px;
+  box-sizing: border-box;
 }
 
 .search-input {
   width: 100%;
+  box-sizing: border-box;
   padding: 12px 42px 12px 16px;
   border: 1px solid var(--border-light);
   border-radius: 8px;
@@ -64,6 +68,7 @@
   cursor: pointer;
   font-size: 0.9rem;
   padding: 4px;
+  font-family: var(--font-sans);
 }
 
 .clear-search:hover {
@@ -87,6 +92,7 @@
   font-weight: 500;
   font-family: var(--font-sans);
   cursor: pointer;
+  box-sizing: border-box;
   transition: all 0.2s;
 }
 
@@ -116,6 +122,8 @@
   cursor: pointer;
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  box-sizing: border-box;
   transition:
     border-color 0.2s,
     transform 0.2s;
@@ -137,6 +145,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
   transition: transform 0.35s ease;
 }
 
@@ -161,6 +170,7 @@
   display: flex;
   flex-direction: column;
   flex: 1;
+  min-width: 0;
 }
 
 .darbas-info h3 {
@@ -168,12 +178,14 @@
   font-size: 1.1rem;
   font-weight: 600;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .darbas-author {
   margin: 0 0 16px;
   font-size: 0.88rem;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .darbas-footer {
@@ -183,6 +195,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .darbas-price {
@@ -195,6 +208,7 @@
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--accent-primary);
+  white-space: nowrap;
 }
 
 .darbai-status,
@@ -213,12 +227,14 @@
   border: none;
   border-radius: 8px;
   font-weight: 600;
+  font-family: var(--font-sans);
   cursor: pointer;
 }
 
 .reset-btn:hover {
   background-color: var(--accent-hover);
 }
+
 .darbai-extra-bar {
   width: 100%;
   max-width: 760px;
@@ -227,6 +243,7 @@
   align-items: center;
   gap: 16px;
   flex-wrap: wrap;
+  box-sizing: border-box;
 }
 
 .hide-sold-toggle {
@@ -240,6 +257,7 @@
 
 .hide-sold-toggle input {
   accent-color: var(--accent-primary);
+  flex-shrink: 0;
 }
 
 .sort-select {
@@ -252,6 +270,7 @@
   font-family: var(--font-sans);
   cursor: pointer;
   outline: none;
+  box-sizing: border-box;
 }
 
 .sort-select:focus {
@@ -269,12 +288,39 @@
   font-size: 0.76rem;
   font-weight: 600;
 }
+
+@media (max-width: 768px) {
+  .darbai-container {
+    padding: 40px 24px 64px;
+  }
+
+  .darbai-grid {
+    gap: 20px;
+  }
+}
+
 @media (max-width: 600px) {
   .darbai-container {
-    padding: 36px 20px 60px;
+    padding: 36px 16px 60px;
   }
 
   .darbai-header h1 {
     font-size: 2.1rem;
+  }
+
+  .darbai-extra-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sort-select {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .darbai-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
   }
 }

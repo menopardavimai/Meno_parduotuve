@@ -5,18 +5,30 @@ import "./Produktai.css";
 const ProductCard = ({ produktas }) => {
   const navigate = useNavigate();
 
+  if (!produktas) return null;
+
+  const productId = produktas.id || produktas._id;
+  const imgSrc =
+    Array.isArray(produktas.nuotraukos) && produktas.nuotraukos.length > 0
+      ? produktas.nuotraukos[0]
+      : "/placeholder.png";
+
+  const handleCardClick = () => {
+    if (!produktas.isParduotas && productId) {
+      navigate(`/produktai/${productId}`);
+    }
+  };
+
   return (
-    <div
+    <article
       className={`product-card ${produktas.isParduotas ? "product-sold" : ""}`}
-      onClick={() =>
-        !produktas.isParduotas && navigate(`/produktai/${produktas.id}`)
-      }
+      onClick={handleCardClick}
     >
       <div className="product-card-img-wrap">
         {produktas.isParduotas && <div className="sold-badge">PARDUOTA</div>}
         <img
-          src={produktas.nuotraukos[0]}
-          alt={produktas.pavadinimas}
+          src={imgSrc}
+          alt={produktas.pavadinimas || "Meno kūrinys"}
           className="product-card-img"
         />
       </div>
@@ -28,7 +40,7 @@ const ProductCard = ({ produktas }) => {
           {produktas.isParduotas ? "Neprieinama" : `${produktas.kaina} €`}
         </p>
       </div>
-    </div>
+    </article>
   );
 };
 

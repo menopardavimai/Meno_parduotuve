@@ -5,11 +5,13 @@
   margin-bottom: 24px;
   gap: 16px;
   flex-wrap: wrap;
+  box-sizing: border-box;
 }
 
 .profile-tabs {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .profile-tab-btn {
@@ -22,6 +24,7 @@
   font-weight: 600;
   font-family: var(--font-sans);
   cursor: pointer;
+  box-sizing: border-box;
   transition: all 0.2s;
 }
 
@@ -57,6 +60,7 @@
   display: flex;
   gap: 20px;
   align-items: flex-start;
+  box-sizing: border-box;
 }
 
 .order-item-img {
@@ -66,10 +70,12 @@
   object-fit: cover;
   border: 1px solid var(--border-light);
   flex-shrink: 0;
+  display: block;
 }
 
 .order-item-details {
   flex: 1;
+  min-width: 0;
 }
 
 .order-item-top {
@@ -84,6 +90,8 @@
 .order-item-top h3 {
   margin: 0;
   font-size: 1.15rem;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .order-status-badge {
@@ -91,6 +99,7 @@
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 6px;
+  white-space: nowrap;
 }
 
 .order-status-badge.pending {
@@ -107,6 +116,7 @@
   margin: 0 0 12px;
   font-size: 0.92rem;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .order-buyer-grid {
@@ -119,6 +129,8 @@
   font-size: 0.88rem;
   color: var(--text-secondary);
   margin-bottom: 14px;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
 }
 
 .order-address-full {
@@ -134,11 +146,20 @@
 .tracking-input {
   flex: 1;
   min-width: 210px;
+  box-sizing: border-box;
   padding: 9px 12px;
   border: 1px solid var(--border-light);
   border-radius: 8px;
   font-size: 0.88rem;
   font-family: var(--font-sans);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.tracking-input:focus {
+  border-color: var(--accent-primary);
 }
 
 .btn-mark-shipped {
@@ -149,25 +170,54 @@
   border-radius: 8px;
   font-size: 0.88rem;
   font-weight: 600;
+  font-family: var(--font-sans);
   cursor: pointer;
+  box-sizing: border-box;
+  transition:
+    background-color 0.2s,
+    opacity 0.2s;
 }
 
-.btn-mark-shipped:hover {
+.btn-mark-shipped:hover:not(:disabled) {
   background-color: var(--accent-hover);
+}
+
+.btn-mark-shipped:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .tracking-saved {
   margin: 0;
   font-size: 0.88rem;
   color: var(--accent-primary);
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 640px) {
   .order-item-card {
     flex-direction: column;
+    padding: 16px;
+    gap: 14px;
   }
 
   .order-buyer-grid {
     grid-template-columns: 1fr;
+  }
+
+  .tracking-input {
+    min-width: 100%;
+  }
+
+  .btn-mark-shipped {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .profile-tab-btn {
+    flex: 1 1 auto;
+    text-align: center;
+    padding: 9px 14px;
   }
 }

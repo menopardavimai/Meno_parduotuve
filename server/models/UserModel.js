@@ -20,18 +20,25 @@ const userSchema = new mongoose.Schema(
     },
     profileImage: {
       type: String,
+      trim: true,
       default: "",
     },
     telefonas: {
       type: String,
+      trim: true,
       default: "",
     },
     zanrai: {
       type: [String],
       default: [],
+      set: (arr) =>
+        Array.isArray(arr)
+          ? [...new Set(arr.map((g) => String(g).trim()).filter(Boolean))]
+          : [],
     },
     aprasymas: {
       type: String,
+      trim: true,
       default: "",
     },
     noriSavaitesMenininko: {

@@ -6,36 +6,86 @@ import { protect } from "../middleware/authMiddleware.js";
 import { uploadBufferToCloudinary } from "../utils/cloudinary.js";
 
 const router = express.Router();
+const MAX_AVATAR_SIZE = 5 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
+const escapeRegExp = (value = "") =>
+  String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: MAX_AVATAR_SIZE, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (ALLOWED_MIME_TYPES.has(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Leidžiami tik JPG, PNG, WEBP arba GIF paveikslėliai."));
+    }
+  },
 });
+
+const uploadProfileImage = (req, res, next) => {
+  upload.single("profileImage")(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({
+        success: false,
+        message: err.message || "Nepavyko įkelti profilio nuotraukos.",
+      });
+    }
+    return next();
+  });
+};
+
+const parseGenres = (zanrai) => {
+  if (Array.isArray(zanrai)) {
+    return zanrai.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof zanrai === "string") {
+    try {
+      const parsed = JSON.parse(zanrai);
+      if (Array.isArray(parsed)) {
+        return parsed.map((item) => String(item).trim()).filter(Boolean);
+      }
+      return parsed ? [String(parsed).trim()] : [];
+    } catch {
+      return zanrai.trim() ? [zanrai.trim()] : [];
+    }
+  }
+  return [];
+};
 
 router.get("/", async (req, res) => {
   try {
     const users = await UserModel.find({}).select("-password");
-    res.json(users);
-  } catch (error) {
-    res.status(500).json({ message: "Klaida gaunant vartotojus" });
+    return res.json(users);
+  } catch {
+    return res.status(500).json({ message: "Klaida gaunant vartotojus" });
   }
 });
 
 router.get("/search", async (req, res) => {
   try {
-    const { vardas } = req.query;
-    if (!vardas) {
+    const rawName =
+      typeof req.query?.vardas === "string" ? req.query.vardas.trim() : "";
+    if (!rawName) {
       return res.status(400).json({ message: "Nenurodytas vardas" });
     }
 
-    const user = await UserModel.findOne({
-      name: { $regex: new RegExp(`^${vardas}$`, "i") },
-    }).select("-password");
+    const safePattern = new RegExp(`^${escapeRegExp(rawName)}$`, "i");
+    const user = await UserModel.findOne({ name: safePattern }).select(
+      "-password",
+    );
 
     if (!user) {
       return res.status(404).json({ message: "Autorius nerastas" });
     }
 
-    res.json({
+    return res.json({
       id: user._id,
       vardas: user.name,
       elPastas: user.email,
@@ -45,21 +95,20 @@ router.get("/search", async (req, res) => {
       nuotrauka: user.profileImage,
       noriSavaitesMenininko: user.noriSavaitesMenininko || false,
     });
-  } catch (error) {
-    res.status(500).json({ message: "Serverio klaida ieškant autoriaus" });
+  } catch {
+    return res
+      .status(500)
+      .json({ message: "Serverio klaida ieškant autoriaus" });
   }
 });
 
-router.put("/:id", protect, upload.single("profileImage"), async (req, res) => {
+router.put("/:id", protect, uploadProfileImage, async (req, res) => {
   try {
     if (String(req.userId) !== String(req.params.id)) {
       return res
         .status(403)
         .json({ success: false, message: "Galite redaguoti tik savo profilį" });
     }
-
-    const { name, email, telefonas, zanrai, aprasymas, noriSavaitesMenininko } =
-      req.body;
 
     const user = await UserModel.findById(req.params.id);
     if (!user) {
@@ -69,33 +118,49 @@ router.put("/:id", protect, upload.single("profileImage"), async (req, res) => {
     }
 
     const senasVardas = user.name;
+    const nextName =
+      typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const nextEmail =
+      typeof req.body?.email === "string"
+        ? req.body.email.trim().toLowerCase()
+        : "";
 
-    if (email && email !== user.email) {
-      const emailTaken = await UserModel.findOne({ email });
+    if (nextEmail && nextEmail !== user.email) {
+      const emailTaken = await UserModel.findOne({
+        email: nextEmail,
+        _id: { $ne: user._id },
+      });
       if (emailTaken) {
         return res.status(400).json({
           success: false,
           message: "Šis el. paštas jau naudojamas kito vartotojo",
         });
       }
-      user.email = email;
+      user.email = nextEmail;
     }
 
-    if (name) user.name = name;
-    if (telefonas !== undefined) user.telefonas = telefonas;
-    if (aprasymas !== undefined) user.aprasymas = aprasymas;
+    if (nextName) {
+      user.name = nextName;
+    }
 
-    if (noriSavaitesMenininko !== undefined) {
+    if (req.body?.telefonas !== undefined) {
+      user.telefonas =
+        typeof req.body.telefonas === "string" ? req.body.telefonas.trim() : "";
+    }
+
+    if (req.body?.aprasymas !== undefined) {
+      user.aprasymas =
+        typeof req.body.aprasymas === "string" ? req.body.aprasymas.trim() : "";
+    }
+
+    if (req.body?.noriSavaitesMenininko !== undefined) {
       user.noriSavaitesMenininko =
-        noriSavaitesMenininko === true || noriSavaitesMenininko === "true";
+        req.body.noriSavaitesMenininko === true ||
+        req.body.noriSavaitesMenininko === "true";
     }
 
-    if (zanrai !== undefined) {
-      try {
-        user.zanrai = typeof zanrai === "string" ? JSON.parse(zanrai) : zanrai;
-      } catch {
-        user.zanrai = [zanrai];
-      }
+    if (req.body?.zanrai !== undefined) {
+      user.zanrai = parseGenres(req.body.zanrai);
     }
 
     if (req.file) {
@@ -103,24 +168,24 @@ router.put("/:id", protect, upload.single("profileImage"), async (req, res) => {
         req.file.buffer,
         "meno-erdve/profiliai",
       );
-      user.profileImage = uploaded.secure_url;
+      if (uploaded?.secure_url) {
+        user.profileImage = uploaded.secure_url;
+      }
     }
 
     await user.save();
 
-    if (name && name !== senasVardas) {
+    if (nextName && nextName !== senasVardas) {
+      const oldNamePattern = new RegExp(`^${escapeRegExp(senasVardas)}$`, "i");
       await ProductModel.updateMany(
         {
-          $or: [
-            { autoriusId: user._id },
-            { autorius: new RegExp(`^${senasVardas}$`, "i") },
-          ],
+          $or: [{ autoriusId: user._id }, { autorius: oldNamePattern }],
         },
         { $set: { autorius: user.name, autoriusId: user._id } },
       );
     }
 
-    res.json({
+    return res.json({
       success: true,
       user: {
         id: user._id,
@@ -134,8 +199,14 @@ router.put("/:id", protect, upload.single("profileImage"), async (req, res) => {
       },
     });
   } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(400).json({
+        success: false,
+        message: "Šis el. paštas jau naudojamas kito vartotojo",
+      });
+    }
     console.error("Profilio atnaujinimo klaida:", error);
-    res
+    return res
       .status(500)
       .json({ success: false, message: "Nepavyko atnaujinti profilio" });
   }
