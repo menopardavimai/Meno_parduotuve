@@ -9,16 +9,28 @@ const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024;
 const FALLBACK_ARTWORK_IMG =
   "https://placehold.co/500x500?text=Nera+Nuotraukos";
 
+const PROFILE_PLANS = [
+  { days: 7, price: 5, label: "7 d. (5 €)" },
+  { days: 14, price: 9, label: "14 d. (9 €)" },
+];
+
+const PRODUCT_PLANS = [
+  { days: 7, price: 3, label: "7 d. (3 €)" },
+  { days: 14, price: 5, label: "14 d. (5 €)" },
+];
+
 const getImageUrl = (imgPath) => {
-  if (!imgPath) return "";
+  if (!imgPath || typeof imgPath !== "string") return "";
+  const trimmed = imgPath.trim();
+  if (!trimmed) return "";
   if (
-    imgPath.startsWith("http://") ||
-    imgPath.startsWith("https://") ||
-    imgPath.startsWith("blob:")
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("blob:")
   ) {
-    return imgPath;
+    return trimmed;
   }
-  return `${API_URL}${imgPath.startsWith("/") ? "" : "/"}${imgPath}`;
+  return `${API_URL}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
 };
 
 const extractProducts = (raw) => {
@@ -31,6 +43,23 @@ const extractProducts = (raw) => {
   return [];
 };
 
+const isPromotedActive = (until) => {
+  if (!until) return false;
+  const ts = new Date(until).getTime();
+  return Number.isFinite(ts) && ts > Date.now();
+};
+
+const formatPromotedUntil = (until) => {
+  if (!isPromotedActive(until)) return "";
+  return new Date(until).toLocaleString("lt-LT", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
 const Profilis = () => {
   const navigate = useNavigate();
 
@@ -40,7 +69,6 @@ const Profilis = () => {
   const [telefonas, setTelefonas] = useState("");
   const [zanrai, setZanrai] = useState([]);
   const [aprasymas, setAprasas] = useState("");
-  const [noriSavaitesMenininko, setNoriSavaitesMenininko] = useState(false);
   const [profileImageFile, setProfileImageFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
 
@@ -51,6 +79,7 @@ const Profilis = () => {
   const [sekimoKodai, setSekimoKodai] = useState({});
   const [zinute, setZinute] = useState({ tekstas: "", tipas: "" });
   const [loading, setLoading] = useState(false);
+  const [promotingTarget, setPromotingTarget] = useState("");
 
   useEffect(() => {
     return () => {
@@ -89,7 +118,6 @@ const Profilis = () => {
     setTelefonas(parsedUser.telefonas || "");
     setZanrai(Array.isArray(parsedUser.zanrai) ? parsedUser.zanrai : []);
     setAprasas(parsedUser.aprasymas || "");
-    setNoriSavaitesMenininko(Boolean(parsedUser.noriSavaitesMenininko));
     setPreviewUrl(parsedUser.profileImage || parsedUser.nuotrauka || "");
 
     const controller = new AbortController();
@@ -160,6 +188,7 @@ const Profilis = () => {
         tekstas: "Pasirinkite nuotraukos failą (JPG, PNG, WEBP ir pan.).",
         tipas: "error",
       });
+      e.target.value = "";
       return;
     }
 
@@ -168,6 +197,7 @@ const Profilis = () => {
         tekstas: "Profilio nuotrauka negali būti didesnė nei 5 MB.",
         tipas: "error",
       });
+      e.target.value = "";
       return;
     }
 
@@ -200,7 +230,6 @@ const Profilis = () => {
       formData.append("telefonas", telefonas.trim());
       formData.append("aprasymas", aprasymas.trim());
       formData.append("zanrai", JSON.stringify(zanrai));
-      formData.append("noriSavaitesMenininko", String(noriSavaitesMenininko));
 
       if (profileImageFile) {
         formData.append("profileImage", profileImageFile);
@@ -255,6 +284,126 @@ const Profilis = () => {
       });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handlePromoteProfile = async (days, price) => {
+    const confirmed = window.confirm(
+      `Patvirtinti simuliuotą mokėjimą (${price} €) ir iškelti profilį ${days} d.?`,
+    );
+    if (!confirmed) return;
+
+    const token = localStorage.getItem("token");
+    const userId = user?.id || user?._id;
+    if (!token || !userId) {
+      navigate("/prisijungti");
+      return;
+    }
+
+    const key = `profile-${days}`;
+    setPromotingTarget(key);
+    setZinute({ tekstas: "", tipas: "" });
+
+    try {
+      const res = await fetch(`${API_URL}/api/users/${userId}/iskelti`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ dienos: days }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setZinute({
+          tekstas: data.message || "Nepavyko iškelti profilio.",
+          tipas: "error",
+        });
+        return;
+      }
+
+      const nextUntil = data.iskeltasIki || data.user?.iskeltasIki;
+      const updatedUser = {
+        ...user,
+        ...(data.user || {}),
+        iskeltasIki: nextUntil,
+      };
+      localStorage.setItem("user", JSON.stringify(updatedUser));
+      setUser(updatedUser);
+      setZinute({
+        tekstas:
+          data.message ||
+          `Profilis sėkmingai iškeltas ${days} d. (${price} €).`,
+        tipas: "success",
+      });
+    } catch {
+      setZinute({
+        tekstas: "Serverio klaida iškeliant profilį.",
+        tipas: "error",
+      });
+    } finally {
+      setPromotingTarget("");
+    }
+  };
+
+  const handlePromoteProduct = async (productId, days, price) => {
+    const confirmed = window.confirm(
+      `Patvirtinti simuliuotą mokėjimą (${price} €) ir iškelti šį kūrinį ${days} d.?`,
+    );
+    if (!confirmed) return;
+
+    const token = localStorage.getItem("token");
+    if (!token) {
+      navigate("/prisijungti");
+      return;
+    }
+
+    const key = `product-${productId}-${days}`;
+    setPromotingTarget(key);
+    setZinute({ tekstas: "", tipas: "" });
+
+    try {
+      const res = await fetch(`${API_URL}/api/products/${productId}/iskelti`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ dienos: days }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setZinute({
+          tekstas: data.message || "Nepavyko iškelti kūrinio.",
+          tipas: "error",
+        });
+        return;
+      }
+
+      if (data.product) {
+        setManoDarbai((prev) =>
+          prev.map((item) =>
+            String(item.id || item._id) === String(productId)
+              ? data.product
+              : item,
+          ),
+        );
+      }
+
+      setZinute({
+        tekstas:
+          data.message || `Kūrinys sėkmingai iškeltas ${days} d. (${price} €).`,
+        tipas: "success",
+      });
+    } catch {
+      setZinute({
+        tekstas: "Serverio klaida iškeliant kūrinį.",
+        tipas: "error",
+      });
+    } finally {
+      setPromotingTarget("");
     }
   };
 
@@ -353,6 +502,8 @@ const Profilis = () => {
 
   const parduotiDarbai = manoDarbai.filter((d) => d.isParduotas);
   const avatarSrc = getImageUrl(previewUrl);
+  const profilePromoted = isPromotedActive(user?.iskeltasIki);
+  const profilePromotedLabel = formatPromotedUntil(user?.iskeltasIki);
 
   return (
     <div className="profilis-page">
@@ -374,7 +525,14 @@ const Profilis = () => {
           )}
         </div>
         <div className="profilis-intro">
-          <h1>{name || "Menininko profilis"}</h1>
+          <div className="profilis-title-line">
+            <h1>{name || "Menininko profilis"}</h1>
+            {profilePromoted && (
+              <span className="promo-active-pill">
+                ★ Iškelta iki {profilePromotedLabel}
+              </span>
+            )}
+          </div>
           <p className="profilis-email">{email}</p>
           <div className="profilis-stats">
             <span>
@@ -395,102 +553,124 @@ const Profilis = () => {
       )}
 
       <div className="profilis-grid">
-        <section className="profilis-card">
-          <h2>Profilio informacija</h2>
-          <form onSubmit={handleSaveProfile} className="profilis-form">
-            <div className="form-group">
-              <label htmlFor="prof-name">Vardas / Menininko slapyvardis</label>
-              <input
-                id="prof-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="prof-email">El. paštas</label>
-              <input
-                id="prof-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="prof-phone">Telefono numeris</label>
-              <input
-                id="prof-phone"
-                type="text"
-                placeholder="+370 600 00000"
-                value={telefonas}
-                onChange={(e) => setTelefonas(e.target.value)}
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="prof-avatar">Profilio nuotrauka</label>
-              <input
-                id="prof-avatar"
-                type="file"
-                accept="image/*"
-                onChange={handleFileChange}
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Meno žanrai, kuriuose kuriate</label>
-              <div className="zanrai-checkbox-grid">
-                {MENO_ZANRAI.map((genre) => (
-                  <label key={genre} className="zanras-checkbox-item">
-                    <input
-                      type="checkbox"
-                      checked={zanrai.includes(genre)}
-                      onChange={() => handleGenreToggle(genre)}
-                    />
-                    <span>{genre}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="prof-bio">Apie mane / Kūrybinė biografija</label>
-              <textarea
-                id="prof-bio"
-                rows="4"
-                placeholder="Trumpai papasakokite apie savo kūrybą, naudojamas technikas..."
-                value={aprasymas}
-                onChange={(e) => setAprasas(e.target.value)}
-              />
-            </div>
-
-            <div className="form-group-checkbox">
-              <label className="savaites-menininkas-label">
+        <div className="profilis-left-column">
+          <section className="profilis-card">
+            <h2>Profilio informacija</h2>
+            <form onSubmit={handleSaveProfile} className="profilis-form">
+              <div className="form-group">
+                <label htmlFor="prof-name">
+                  Vardas / Menininko slapyvardis
+                </label>
                 <input
-                  type="checkbox"
-                  checked={noriSavaitesMenininko}
-                  onChange={(e) => setNoriSavaitesMenininko(e.target.checked)}
+                  id="prof-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
                 />
-                <span>
-                  Noriu kandidatuoti į <strong>Savaitės menininko</strong>{" "}
-                  skiltį
-                </span>
-              </label>
-            </div>
+              </div>
 
-            <button
-              type="submit"
-              className="btn-save-profile"
-              disabled={loading}
-            >
-              {loading ? "Saugoma..." : "Išsaugoti pakeitimus"}
-            </button>
-          </form>
-        </section>
+              <div className="form-group">
+                <label htmlFor="prof-email">El. paštas</label>
+                <input
+                  id="prof-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="prof-phone">Telefono numeris</label>
+                <input
+                  id="prof-phone"
+                  type="text"
+                  placeholder="+370 600 00000"
+                  value={telefonas}
+                  onChange={(e) => setTelefonas(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="prof-avatar">Profilio nuotrauka</label>
+                <input
+                  id="prof-avatar"
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Meno žanrai, kuriuose kuriate</label>
+                <div className="zanrai-checkbox-grid">
+                  {MENO_ZANRAI.map((genre) => (
+                    <label key={genre} className="zanras-checkbox-item">
+                      <input
+                        type="checkbox"
+                        checked={zanrai.includes(genre)}
+                        onChange={() => handleGenreToggle(genre)}
+                      />
+                      <span>{genre}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="prof-bio">
+                  Apie mane / Kūrybinė biografija
+                </label>
+                <textarea
+                  id="prof-bio"
+                  rows="4"
+                  placeholder="Trumpai papasakokite apie savo kūrybą, naudojamas technikas..."
+                  value={aprasymas}
+                  onChange={(e) => setAprasas(e.target.value)}
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="btn-save-profile"
+                disabled={loading}
+              >
+                {loading ? "Saugoma..." : "Išsaugoti pakeitimus"}
+              </button>
+            </form>
+          </section>
+
+          <section className="profilis-card promo-box-card">
+            <h2>Iškelti profilį</h2>
+            <p className="promo-box-desc">
+              Jūsų profilis bus rodomas aukščiau kūrėjų sąraše pagrindiniame
+              puslapyje.
+            </p>
+            {profilePromoted && (
+              <p className="promo-status-note">
+                Aktyvuota iki: <strong>{profilePromotedLabel}</strong>
+              </p>
+            )}
+            <div className="promo-plans-row">
+              {PROFILE_PLANS.map((plan) => {
+                const targetKey = `profile-${plan.days}`;
+                const isBusy = promotingTarget === targetKey;
+                return (
+                  <button
+                    key={plan.days}
+                    type="button"
+                    className="btn-promo-plan"
+                    disabled={Boolean(promotingTarget)}
+                    onClick={() => handlePromoteProfile(plan.days, plan.price)}
+                  >
+                    {isBusy ? "Aktyvuojama..." : `Iškelti ${plan.label}`}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
 
         <section className="profilis-card">
           <div className="card-header-flex">
@@ -510,6 +690,11 @@ const Profilis = () => {
                 const workId = darbas.id || darbas._id;
                 const workImg =
                   getImageUrl(darbas.nuotraukos?.[0]) || FALLBACK_ARTWORK_IMG;
+                const workPromoted =
+                  !darbas.isParduotas && isPromotedActive(darbas.iskeltasIki);
+                const workPromotedUntil = formatPromotedUntil(
+                  darbas.iskeltasIki,
+                );
 
                 return (
                   <div
@@ -529,17 +714,52 @@ const Profilis = () => {
                     <div className="my-work-info">
                       <div className="my-work-title-row">
                         <h3>{darbas.pavadinimas}</h3>
-                        <span
-                          className={`status-badge ${
-                            darbas.isParduotas ? "sold" : "available"
-                          }`}
-                        >
-                          {darbas.isParduotas ? "Parduotas" : "Parduodamas"}
-                        </span>
+                        <div className="my-work-badges">
+                          {workPromoted && (
+                            <span className="status-badge promoted">
+                              ★ Iškelta iki {workPromotedUntil}
+                            </span>
+                          )}
+                          <span
+                            className={`status-badge ${
+                              darbas.isParduotas ? "sold" : "available"
+                            }`}
+                          >
+                            {darbas.isParduotas ? "Parduotas" : "Parduodamas"}
+                          </span>
+                        </div>
                       </div>
                       <p className="my-work-meta">
                         {darbas.kategorija} • <strong>{darbas.kaina} €</strong>
                       </p>
+
+                      {!darbas.isParduotas && workId && (
+                        <div className="work-promo-bar">
+                          {PRODUCT_PLANS.map((plan) => {
+                            const targetKey = `product-${workId}-${plan.days}`;
+                            const isBusy = promotingTarget === targetKey;
+                            return (
+                              <button
+                                key={plan.days}
+                                type="button"
+                                className="btn-promo-mini"
+                                disabled={Boolean(promotingTarget)}
+                                onClick={() =>
+                                  handlePromoteProduct(
+                                    workId,
+                                    plan.days,
+                                    plan.price,
+                                  )
+                                }
+                              >
+                                {isBusy
+                                  ? "Keliama..."
+                                  : `Iškelti ${plan.label}`}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
 
                       {darbas.isParduotas && darbas.uzsakymas && (
                         <div className="order-box">

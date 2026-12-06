@@ -14,6 +14,11 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/gif",
 ]);
 
+const PROFILE_PROMO_PLANS = {
+  7: 5,
+  14: 9,
+};
+
 const escapeRegExp = (value = "") =>
   String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -93,12 +98,71 @@ router.get("/search", async (req, res) => {
       zanrai: user.zanrai || [],
       aprasymas: user.aprasymas || "",
       nuotrauka: user.profileImage,
-      noriSavaitesMenininko: user.noriSavaitesMenininko || false,
+      iskeltasIki: user.iskeltasIki || null,
     });
   } catch {
     return res
       .status(500)
       .json({ message: "Serverio klaida ieškant autoriaus" });
+  }
+});
+
+router.patch("/:id/iskelti", protect, async (req, res) => {
+  try {
+    if (String(req.userId) !== String(req.params.id)) {
+      return res
+        .status(403)
+        .json({ success: false, message: "Galite iškelti tik savo profilį" });
+    }
+
+    const dienos = Number(req.body?.dienos);
+    if (!Object.prototype.hasOwnProperty.call(PROFILE_PROMO_PLANS, dienos)) {
+      return res.status(400).json({
+        success: false,
+        message: "Pasirinkite galiojantį iškėlimo laikotarpį (7 arba 14 d.)",
+      });
+    }
+
+    const user = await UserModel.findById(req.params.id);
+    if (!user) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Vartotojas nerastas" });
+    }
+
+    const now = new Date();
+    const baseDate =
+      user.iskeltasIki && new Date(user.iskeltasIki) > now
+        ? new Date(user.iskeltasIki)
+        : now;
+
+    user.iskeltasIki = new Date(
+      baseDate.getTime() + dienos * 24 * 60 * 60 * 1000,
+    );
+    await user.save();
+
+    return res.json({
+      success: true,
+      message: `Profilis sėkmingai iškeltas ${dienos} d. (${PROFILE_PROMO_PLANS[dienos]} € simuliuotas mokėjimas)`,
+      iskeltasIki: user.iskeltasIki,
+      user: {
+        id: user._id,
+        vardas: user.name,
+        email: user.email,
+        profileImage: user.profileImage,
+        telefonas: user.telefonas || "",
+        zanrai: user.zanrai || [],
+        aprasymas: user.aprasymas || "",
+        iskeltasIki: user.iskeltasIki,
+      },
+    });
+  } catch {
+    return res
+      .status(500)
+      .json({
+        success: false,
+        message: "Nepavyko aktyvuoti profilio iškėlimo",
+      });
   }
 });
 
@@ -153,12 +217,6 @@ router.put("/:id", protect, uploadProfileImage, async (req, res) => {
         typeof req.body.aprasymas === "string" ? req.body.aprasymas.trim() : "";
     }
 
-    if (req.body?.noriSavaitesMenininko !== undefined) {
-      user.noriSavaitesMenininko =
-        req.body.noriSavaitesMenininko === true ||
-        req.body.noriSavaitesMenininko === "true";
-    }
-
     if (req.body?.zanrai !== undefined) {
       user.zanrai = parseGenres(req.body.zanrai);
     }
@@ -195,7 +253,7 @@ router.put("/:id", protect, uploadProfileImage, async (req, res) => {
         telefonas: user.telefonas || "",
         zanrai: user.zanrai || [],
         aprasymas: user.aprasymas || "",
-        noriSavaitesMenininko: user.noriSavaitesMenininko || false,
+        iskeltasIki: user.iskeltasIki || null,
       },
     });
   } catch (error) {

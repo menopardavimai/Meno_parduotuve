@@ -94,149 +94,6 @@
   box-sizing: border-box;
 }
 
-/* Savaitės menininkas */
-.artist-spotlight {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-light);
-  border-radius: 14px;
-  padding: 32px;
-  display: grid;
-  grid-template-columns: 1.1fr 1.4fr;
-  gap: 32px;
-  align-items: center;
-  box-sizing: border-box;
-}
-
-.spotlight-info,
-.spotlight-works {
-  min-width: 0;
-}
-
-.spotlight-label {
-  display: inline-block;
-  background-color: var(--bg-muted);
-  color: var(--accent-warm);
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 5px 12px;
-  border-radius: 6px;
-  margin-bottom: 18px;
-}
-
-.spotlight-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.spotlight-avatar {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 1px solid var(--border-light);
-  flex-shrink: 0;
-}
-
-.spotlight-header h2 {
-  margin: 0 0 4px;
-  font-size: 1.9rem;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-
-.spotlight-genres {
-  margin: 0;
-  font-size: 0.88rem;
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-}
-
-.spotlight-bio {
-  margin: 0 0 20px;
-  color: var(--text-secondary);
-  font-size: 0.96rem;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.spotlight-link {
-  color: var(--accent-primary);
-  text-decoration: none;
-  font-weight: 600;
-  font-size: 0.94rem;
-}
-
-.spotlight-link:hover {
-  text-decoration: underline;
-}
-
-.spotlight-works {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-}
-
-.spotlight-work-card {
-  border: 1px solid var(--border-light);
-  border-radius: 10px;
-  overflow: hidden;
-  background-color: var(--bg-page);
-  cursor: pointer;
-  min-width: 0;
-  box-sizing: border-box;
-  transition: transform 0.2s;
-}
-
-.spotlight-work-card:hover {
-  transform: translateY(-3px);
-}
-
-.spotlight-work-img {
-  height: 160px;
-  background-color: var(--bg-muted);
-}
-
-.spotlight-work-img img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.spotlight-work-meta {
-  padding: 10px 12px;
-}
-
-.spotlight-work-meta h4 {
-  margin: 0 0 4px;
-  font-size: 0.9rem;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.spotlight-work-meta span {
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: var(--accent-primary);
-}
-
-.spotlight-empty {
-  grid-column: 1 / -1;
-  text-align: center;
-  padding: 40px;
-  background: var(--bg-page);
-  border-radius: 10px;
-  color: var(--text-muted);
-  box-sizing: border-box;
-}
-
-/* Sekcijų antraštės */
 .section-header {
   display: flex;
   justify-content: space-between;
@@ -269,7 +126,6 @@
   text-decoration: underline;
 }
 
-/* Kūrinių tinklelis */
 .featured-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -292,6 +148,10 @@
 .featured-card:hover {
   border-color: #a1a1aa;
   transform: translateY(-2px);
+}
+
+.featured-card--promoted {
+  border-color: var(--accent-warm, #b45309);
 }
 
 .featured-card--sold {
@@ -321,6 +181,30 @@
   border-radius: 5px;
   font-size: 0.76rem;
   font-weight: 600;
+}
+
+.home-promo-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background-color: var(--accent-warm, #b45309);
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 5px;
+}
+
+.home-sold-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background-color: #18181b;
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 5px;
 }
 
 .card-details {
@@ -365,7 +249,6 @@
   text-overflow: ellipsis;
 }
 
-/* Kūrėjų tinklelis */
 .artists-mini-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -391,6 +274,10 @@
   transform: translateY(-2px);
 }
 
+.artist-mini-card--promoted {
+  border-color: var(--accent-warm, #b45309);
+}
+
 .artist-mini-avatar {
   width: 76px;
   height: 76px;
@@ -414,7 +301,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Apatinis kvietimas */
 .cta-minimal {
   background-color: var(--bg-muted);
   border: 1px solid var(--border-light);
@@ -447,25 +333,6 @@
   color: var(--text-muted);
 }
 
-.home-sold-badge {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  background-color: #18181b;
-  color: #ffffff;
-  font-size: 0.74rem;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 5px;
-}
-
-@media (max-width: 900px) {
-  .artist-spotlight {
-    grid-template-columns: 1fr;
-    padding: 24px;
-  }
-}
-
 @media (max-width: 600px) {
   .hero-minimal {
     padding: 48px 16px;
@@ -481,10 +348,6 @@
 
   .section-header h2 {
     font-size: 1.55rem;
-  }
-
-  .spotlight-works {
-    grid-template-columns: 1fr;
   }
 
   .section-header {

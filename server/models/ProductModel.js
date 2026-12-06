@@ -36,6 +36,7 @@ const productSchema = new mongoose.Schema(
       },
     },
     isParduotas: { type: Boolean, default: false },
+    iskeltasIki: { type: Date, default: null },
     uzsakymas: {
       type: orderSchema,
       default: () => ({}),

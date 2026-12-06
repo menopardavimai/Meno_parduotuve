@@ -41,9 +41,9 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
-    noriSavaitesMenininko: {
-      type: Boolean,
-      default: false,
+    iskeltasIki: {
+      type: Date,
+      default: null,
     },
   },
   { timestamps: true },

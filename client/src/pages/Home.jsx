@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useFetch } from "../hooks/useFetch";
 import "./Home.css";
@@ -7,10 +7,18 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const FALLBACK_ARTWORK_IMG =
   "https://placehold.co/500x500?text=Nera+Nuotraukos";
 
-const getWeekNumber = (date = new Date()) => {
-  const startOfYear = new Date(date.getFullYear(), 0, 1);
-  const pastDaysOfYear = (date - startOfYear) / 86400000;
-  return Math.ceil((pastDaysOfYear + startOfYear.getDay() + 1) / 7);
+const getImageUrl = (imgPath, fallback = "") => {
+  if (!imgPath || typeof imgPath !== "string") return fallback;
+  const trimmed = imgPath.trim();
+  if (!trimmed) return fallback;
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("blob:")
+  ) {
+    return trimmed;
+  }
+  return `${API_URL}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
 };
 
 const extractList = (raw, keys) => {
@@ -23,6 +31,21 @@ const extractList = (raw, keys) => {
   return [];
 };
 
+const isPromotedActive = (until) => {
+  if (!until) return false;
+  const ts = new Date(until).getTime();
+  return Number.isFinite(ts) && ts > Date.now();
+};
+
+const shuffleArray = (list) => {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+};
+
 const Home = () => {
   const navigate = useNavigate();
 
@@ -33,42 +56,39 @@ const Home = () => {
     `${API_URL}/api/users`,
   );
 
-  const allDarbai = extractList(rawDarbai, ["products", "darbai", "data"]);
-  const allMenininkai = extractList(rawMenininkai, [
-    "users",
-    "menininkai",
-    "data",
-  ]);
-
-  const naujausiDarbai = allDarbai.slice(-8).reverse();
-  const menininkai = allMenininkai.slice(0, 4);
-
-  const kandidatai = allMenininkai.filter(
-    (m) => m?.noriSavaitesMenininko === true,
+  const allDarbai = useMemo(
+    () => extractList(rawDarbai, ["products", "darbai", "data"]),
+    [rawDarbai],
   );
-  const savaitesMenininkaiPool =
-    kandidatai.length > 0 ? kandidatai : allMenininkai;
+  const allMenininkai = useMemo(
+    () => extractList(rawMenininkai, ["users", "menininkai", "data"]),
+    [rawMenininkai],
+  );
 
-  const savaitesMenininkas =
-    savaitesMenininkaiPool.length > 0
-      ? savaitesMenininkaiPool[getWeekNumber() % savaitesMenininkaiPool.length]
-      : null;
+  const rodytiniDarbai = useMemo(() => {
+    const available = allDarbai.filter((d) => !d?.isParduotas);
+    const sold = allDarbai.filter((d) => Boolean(d?.isParduotas));
 
-  const spotlightArtistName =
-    savaitesMenininkas?.name || savaitesMenininkas?.vardas || "";
-  const spotlightArtistId = savaitesMenininkas?._id || savaitesMenininkas?.id;
+    const promotedAvailable = shuffleArray(
+      available.filter((d) => isPromotedActive(d?.iskeltasIki)),
+    );
+    const regularAvailable = shuffleArray(
+      available.filter((d) => !isPromotedActive(d?.iskeltasIki)),
+    );
 
-  const savaitesMenininkoDarbai =
-    savaitesMenininkas && spotlightArtistName
-      ? allDarbai
-          .filter(
-            (d) =>
-              typeof d?.autorius === "string" &&
-              d.autorius.trim().toLowerCase() ===
-                spotlightArtistName.trim().toLowerCase(),
-          )
-          .slice(0, 3)
-      : [];
+    return [...promotedAvailable, ...regularAvailable, ...sold].slice(0, 8);
+  }, [allDarbai]);
+
+  const menininkai = useMemo(() => {
+    const promotedArtists = shuffleArray(
+      allMenininkai.filter((m) => isPromotedActive(m?.iskeltasIki)),
+    );
+    const regularArtists = shuffleArray(
+      allMenininkai.filter((m) => !isPromotedActive(m?.iskeltasIki)),
+    );
+
+    return [...promotedArtists, ...regularArtists].slice(0, 6);
+  }, [allMenininkai]);
 
   return (
     <div className="home-container">
@@ -92,106 +112,12 @@ const Home = () => {
         </div>
       </section>
 
-      {!menininkaiLoading && savaitesMenininkas && (
-        <section className="home-section">
-          <div className="artist-spotlight">
-            <div className="spotlight-profile">
-              <span className="spotlight-label">Savaitės menininkas</span>
-              <div className="spotlight-header">
-                <img
-                  src={
-                    savaitesMenininkas.profileImage ||
-                    savaitesMenininkas.nuotrauka ||
-                    `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
-                      spotlightArtistName || "artist",
-                    )}`
-                  }
-                  alt={spotlightArtistName || "Menininkas"}
-                  className="spotlight-avatar"
-                  onError={(e) => {
-                    const fallback = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
-                      spotlightArtistName || "artist",
-                    )}`;
-                    if (e.currentTarget.src !== fallback) {
-                      e.currentTarget.src = fallback;
-                    }
-                  }}
-                />
-                <div>
-                  <h2>{spotlightArtistName}</h2>
-                  {Array.isArray(savaitesMenininkas.zanrai) &&
-                    savaitesMenininkas.zanrai.length > 0 && (
-                      <p className="spotlight-genres">
-                        {savaitesMenininkas.zanrai.join(" · ")}
-                      </p>
-                    )}
-                </div>
-              </div>
-
-              <p className="spotlight-bio">
-                {savaitesMenininkas.aprasymas ||
-                  "Kūrėjas dalijasi savo autentiškais darbais ir kviečia susipažinti su kūryba iš arčiau."}
-              </p>
-
-              {spotlightArtistId && (
-                <Link
-                  to={`/menininkai/${spotlightArtistId}`}
-                  className="spotlight-link"
-                >
-                  Peržiūrėti visą profilį →
-                </Link>
-              )}
-            </div>
-
-            <div className="spotlight-works">
-              {savaitesMenininkoDarbai.length > 0 ? (
-                savaitesMenininkoDarbai.map((darbas, index) => {
-                  const workId = darbas.id || darbas._id;
-                  const workImg =
-                    darbas.nuotraukos?.[0] || FALLBACK_ARTWORK_IMG;
-
-                  return (
-                    <div
-                      key={workId || `spotlight-${index}`}
-                      className="spotlight-work-card"
-                      onClick={() =>
-                        workId && navigate(`/menininku-darbai/${workId}`)
-                      }
-                    >
-                      <div className="spotlight-work-img">
-                        <img
-                          src={workImg}
-                          alt={darbas.pavadinimas || "Meno kūrinys"}
-                          onError={(e) => {
-                            if (e.currentTarget.src !== FALLBACK_ARTWORK_IMG) {
-                              e.currentTarget.src = FALLBACK_ARTWORK_IMG;
-                            }
-                          }}
-                        />
-                      </div>
-                      <div className="spotlight-work-meta">
-                        <h4>{darbas.pavadinimas}</h4>
-                        <span>{darbas.kaina} €</span>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="spotlight-empty">
-                  <p>Šis menininkas netrukus įkels naujų darbų.</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-      )}
-
       <section className="home-section">
         <div className="section-header">
           <div>
-            <h2>Naujausi kūriniai</h2>
+            <h2>Kūriniai</h2>
             <p className="section-subtitle">
-              Ką tik įkelti originalūs darbai, paruošti siuntimui
+              Iškelti ir atsitiktine tvarka atrinkti originalūs darbai
             </p>
           </div>
           <Link to="/menininku-darbai" className="view-all-link">
@@ -200,19 +126,24 @@ const Home = () => {
         </div>
 
         {darbaiLoading ? (
-          <div className="loading-state">Kraunami naujausi darbai...</div>
+          <div className="loading-state">Kraunami kūriniai...</div>
         ) : (
           <div className="featured-grid">
-            {naujausiDarbai.map((darbas, index) => {
+            {rodytiniDarbai.map((darbas, index) => {
               const workId = darbas.id || darbas._id;
-              const workImg = darbas.nuotraukos?.[0] || FALLBACK_ARTWORK_IMG;
+              const workImg = getImageUrl(
+                darbas.nuotraukos?.[0],
+                FALLBACK_ARTWORK_IMG,
+              );
+              const promoted =
+                !darbas.isParduotas && isPromotedActive(darbas.iskeltasIki);
 
               return (
                 <div
                   key={workId || `featured-${index}`}
                   className={`featured-card ${
                     darbas.isParduotas ? "featured-card--sold" : ""
-                  }`}
+                  } ${promoted ? "featured-card--promoted" : ""}`}
                   onClick={() =>
                     workId && navigate(`/menininku-darbai/${workId}`)
                   }
@@ -229,6 +160,8 @@ const Home = () => {
                     />
                     {darbas.isParduotas ? (
                       <span className="home-sold-badge">Parduota</span>
+                    ) : promoted ? (
+                      <span className="home-promo-badge">★ Iškeltas</span>
                     ) : (
                       darbas.kategorija && (
                         <span className="card-category">
@@ -241,7 +174,11 @@ const Home = () => {
                     <div className="card-top-row">
                       <span className="card-price">{darbas.kaina} €</span>
                       <span className="card-shipping">
-                        {darbas.isParduotas ? "Parduota" : "📦 Kurjeriu"}
+                        {darbas.isParduotas
+                          ? "Parduota"
+                          : promoted
+                            ? "★ Iškeltas"
+                            : "📦 Kurjeriu"}
                       </span>
                     </div>
                     <h3>{darbas.pavadinimas}</h3>
@@ -262,7 +199,7 @@ const Home = () => {
           <div>
             <h2>Kūrėjai</h2>
             <p className="section-subtitle">
-              Susipažinkite su platformos menininkais
+              Iškelti ir atsitiktine tvarka rodomi platformos menininkai
             </p>
           </div>
           <Link to="/menininkai" className="view-all-link">
@@ -277,17 +214,21 @@ const Home = () => {
             {menininkai.map((m, index) => {
               const artistId = m._id || m.id;
               const artistName = m.name || m.vardas || "Menininkas";
-              const artistAvatar =
-                m.profileImage ||
-                m.nuotrauka ||
-                `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
-                  artistName,
-                )}`;
+              const fallbackAvatar = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
+                artistName,
+              )}`;
+              const artistAvatar = getImageUrl(
+                m.profileImage || m.nuotrauka,
+                fallbackAvatar,
+              );
+              const promoted = isPromotedActive(m?.iskeltasIki);
 
               return (
                 <div
                   key={artistId || `artist-${index}`}
-                  className="artist-mini-card"
+                  className={`artist-mini-card ${
+                    promoted ? "artist-mini-card--promoted" : ""
+                  }`}
                   onClick={() =>
                     artistId && navigate(`/menininkai/${artistId}`)
                   }
@@ -297,16 +238,14 @@ const Home = () => {
                     alt={artistName}
                     className="artist-mini-avatar"
                     onError={(e) => {
-                      const fallback = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
-                        artistName,
-                      )}`;
-                      if (e.currentTarget.src !== fallback) {
-                        e.currentTarget.src = fallback;
+                      if (e.currentTarget.src !== fallbackAvatar) {
+                        e.currentTarget.src = fallbackAvatar;
                       }
                     }}
                   />
                   <h4>{artistName}</h4>
                   <p className="artist-mini-genre">
+                    {promoted ? "★ Iškeltas kūrėjas · " : ""}
                     {Array.isArray(m.zanrai) && m.zanrai.length > 0
                       ? m.zanrai.slice(0, 2).join(", ")
                       : "Menininkas"}

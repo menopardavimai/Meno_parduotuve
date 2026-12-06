@@ -14,6 +14,11 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/gif",
 ]);
 
+const PRODUCT_PROMO_PLANS = {
+  7: 3,
+  14: 5,
+};
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE, files: 3 },
@@ -256,6 +261,61 @@ router.put("/:id", protect, uploadArtworkPhotos, async (req, res) => {
   } catch (error) {
     console.error("Kūrinio atnaujinimo klaida:", error);
     return res.status(500).json({ message: "Nepavyko atnaujinti kūrinio" });
+  }
+});
+
+router.patch("/:id/iskelti", protect, async (req, res) => {
+  try {
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ message: "Netinkamas kūrinio ID" });
+    }
+
+    const dienos = Number(req.body?.dienos);
+    if (!Object.prototype.hasOwnProperty.call(PRODUCT_PROMO_PLANS, dienos)) {
+      return res.status(400).json({
+        message: "Pasirinkite galiojantį iškėlimo laikotarpį (7 arba 14 d.)",
+      });
+    }
+
+    const product = await ProductModel.findOne({ id: productId });
+    const user = await UserModel.findById(req.userId).select("-password");
+
+    if (!product) {
+      return res.status(404).json({ message: "Kūrinys nerastas" });
+    }
+    if (!user) {
+      return res.status(404).json({ message: "Naudotojas nerastas" });
+    }
+    if (!isOwner(product, user)) {
+      return res.status(403).json({ message: "Ne jūsų kūrinys" });
+    }
+    if (product.isParduotas) {
+      return res
+        .status(400)
+        .json({ message: "Parduoto kūrinio iškelti negalima" });
+    }
+
+    const now = new Date();
+    const baseDate =
+      product.iskeltasIki && new Date(product.iskeltasIki) > now
+        ? new Date(product.iskeltasIki)
+        : now;
+
+    product.iskeltasIki = new Date(
+      baseDate.getTime() + dienos * 24 * 60 * 60 * 1000,
+    );
+    await product.save();
+
+    return res.json({
+      success: true,
+      message: `Kūrinys iškeltas ${dienos} d. (${PRODUCT_PROMO_PLANS[dienos]} € simuliuotas mokėjimas)`,
+      product,
+    });
+  } catch {
+    return res
+      .status(500)
+      .json({ message: "Nepavyko aktyvuoti kūrinio iškėlimo" });
   }
 });
 
