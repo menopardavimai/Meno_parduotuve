@@ -12,6 +12,7 @@ import Register from "./components/Register";
 import Profilis from "./pages/Profilis";
 import AddProduct from "./pages/AddProduct";
 import Isigyti from "./pages/Isigyti";
+import Taisykles from "./pages/Taisykles";
 import "./App.css";
 
 const ProtectedRoute = ({ user, children }) => {
@@ -61,6 +62,7 @@ const App = () => {
             <Route path="/login" element={<Login setUser={setUser} />} />
             <Route path="/prisijungti" element={<Login setUser={setUser} />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/taisykles" element={<Taisykles />} />
             <Route
               path="/profilis"
               element={

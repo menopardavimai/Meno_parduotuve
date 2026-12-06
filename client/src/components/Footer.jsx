@@ -15,6 +15,7 @@ const Footer = () => {
           <Link to="/">Pagrindinis</Link>
           <Link to="/menininkai">Menininkai</Link>
           <Link to="/menininku-darbai">Menininkų darbai</Link>
+          <Link to="/taisykles">Taisyklės</Link>
         </div>
 
         <div className="footer-copy">

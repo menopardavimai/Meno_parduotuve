@@ -1,12 +1,10 @@
 import express from "express";
-import fs from "fs";
 import bcrypt from "bcryptjs";
 import multer from "multer";
-import path from "path";
 import UserModel from "../models/UserModel.js";
+import { uploadBufferToCloudinary } from "../utils/cloudinary.js";
 
 const router = express.Router();
-const UPLOAD_DIR = "uploads";
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg",
@@ -15,22 +13,9 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/gif",
 ]);
 
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, UPLOAD_DIR);
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname || "").toLowerCase();
-    const safeExt = ext && ext.length <= 8 ? ext : ".jpg";
-    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${safeExt}`);
-  },
-});
-
 const upload = multer({
-  storage,
-  limits: { fileSize: MAX_FILE_SIZE },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_FILE_SIZE, files: 1 },
   fileFilter: (req, file, cb) => {
     if (ALLOWED_MIME_TYPES.has(file.mimetype)) {
       cb(null, true);
@@ -84,9 +69,6 @@ router.post("/register", uploadProfileImage, async (req, res) => {
       typeof req.body?.telefonas === "string" ? req.body.telefonas.trim() : "";
     const aprasymas =
       typeof req.body?.aprasymas === "string" ? req.body.aprasymas.trim() : "";
-    const noriSavaitesMenininko =
-      req.body?.noriSavaitesMenininko === true ||
-      req.body?.noriSavaitesMenininko === "true";
 
     if (!name || !email || !password) {
       return res.status(400).json({
@@ -113,9 +95,19 @@ router.post("/register", uploadProfileImage, async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
     const parsedZanrai = parseGenres(req.body?.zanrai);
 
-    const profileImageUrl = req.file
-      ? `/uploads/${req.file.filename}`
-      : `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(name)}`;
+    let profileImageUrl = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
+      name,
+    )}`;
+
+    if (req.file?.buffer) {
+      const uploaded = await uploadBufferToCloudinary(
+        req.file.buffer,
+        "meno-erdve/profiliai",
+      );
+      if (uploaded?.secure_url) {
+        profileImageUrl = uploaded.secure_url;
+      }
+    }
 
     const newUser = new UserModel({
       name,
@@ -125,7 +117,6 @@ router.post("/register", uploadProfileImage, async (req, res) => {
       telefonas,
       zanrai: parsedZanrai,
       aprasymas,
-      noriSavaitesMenininko,
     });
 
     await newUser.save();

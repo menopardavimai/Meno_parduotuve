@@ -4,7 +4,7 @@ import { MENO_ZANRAI } from "../constants/genres";
 import "./Register.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
-const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024;
 
 const Register = () => {
   const [name, setName] = useState("");
@@ -13,7 +13,7 @@ const Register = () => {
   const [telefonas, setTelefonas] = useState("");
   const [zanrai, setZanrai] = useState([]);
   const [aprasymas, setAprasymas] = useState("");
-  const [noriSavaitesMenininko, setNoriSavaitesMenininko] = useState(false);
+  const [sutinkuSuTaisyklemis, setSutinkuSuTaisyklemis] = useState(false);
   const [profileImage, setProfileImage] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
   const [error, setError] = useState("");
@@ -43,11 +43,13 @@ const Register = () => {
 
     if (!file.type.startsWith("image/")) {
       setError("Pasirinkite nuotraukos failą (JPG, PNG, WEBP ir pan.).");
+      e.target.value = "";
       return;
     }
 
     if (file.size > MAX_AVATAR_SIZE_BYTES) {
       setError("Profilio nuotrauka negali būti didesnė nei 5 MB.");
+      e.target.value = "";
       return;
     }
 
@@ -63,6 +65,14 @@ const Register = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+
+    if (!sutinkuSuTaisyklemis) {
+      setError(
+        "Norėdami užsiregistruoti, turite sutikti su puslapio taisyklėmis.",
+      );
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -73,7 +83,6 @@ const Register = () => {
       formData.append("telefonas", telefonas.trim());
       formData.append("zanrai", JSON.stringify(zanrai));
       formData.append("aprasymas", aprasymas.trim());
-      formData.append("noriSavaitesMenininko", String(noriSavaitesMenininko));
 
       if (profileImage) {
         formData.append("profileImage", profileImage);
@@ -215,19 +224,20 @@ const Register = () => {
           </div>
 
           <div className="form-group">
-            <label className="spotlight-checkbox-card">
+            <label className="terms-checkbox-row">
               <input
                 type="checkbox"
-                checked={noriSavaitesMenininko}
-                onChange={(e) => setNoriSavaitesMenininko(e.target.checked)}
+                checked={sutinkuSuTaisyklemis}
+                onChange={(e) => setSutinkuSuTaisyklemis(e.target.checked)}
+                required
               />
-              <div>
-                <strong>Dalyvauti „Savaitės menininko“ rubrikoje</strong>
-                <p>
-                  Esu kūrėjas (-a) ir noriu, kad mano profilis bei darbai būtų
-                  pristatyti pagrindiniame puslapyje.
-                </p>
-              </div>
+              <span>
+                Susipažinau ir sutinku su{" "}
+                <Link to="/taisykles" target="_blank" rel="noreferrer">
+                  puslapio taisyklėmis
+                </Link>{" "}
+                *
+              </span>
             </label>
           </div>
 
