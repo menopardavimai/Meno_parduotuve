@@ -186,6 +186,14 @@ const Profilis = () => {
     setZinute({ tekstas: "", tipas: "" });
 
     try {
+      const token = localStorage.getItem("token");
+      const userId = user?.id || user?._id;
+
+      if (!token || !userId) {
+        navigate("/prisijungti");
+        return;
+      }
+
       const formData = new FormData();
       formData.append("name", name.trim());
       formData.append("email", email.trim());
@@ -198,8 +206,6 @@ const Profilis = () => {
         formData.append("profileImage", profileImageFile);
       }
 
-      const userId = user?.id || user?._id;
-      const token = localStorage.getItem("token");
       const response = await fetch(`${API_URL}/api/users/${userId}`, {
         method: "PUT",
         headers: {
@@ -227,6 +233,8 @@ const Profilis = () => {
         };
         localStorage.setItem("user", JSON.stringify(updatedUser));
         setUser(updatedUser);
+        setName(updatedUser.vardas || "");
+        setEmail(updatedUser.email || "");
         setProfileImageFile(null);
         setPreviewUrl(updatedUser.profileImage || updatedUser.nuotrauka || "");
         window.dispatchEvent(new Event("authChange"));
@@ -255,6 +263,11 @@ const Profilis = () => {
 
     try {
       const token = localStorage.getItem("token");
+      if (!token) {
+        navigate("/prisijungti");
+        return;
+      }
+
       const res = await fetch(`${API_URL}/api/products/${productId}`, {
         method: "DELETE",
         headers: {
@@ -284,9 +297,14 @@ const Profilis = () => {
   };
 
   const handleMarkAsShipped = async (productId) => {
-    const sekimoKodas = sekimoKodai[productId] || "";
+    const sekimoKodas = (sekimoKodai[productId] || "").trim();
     try {
       const token = localStorage.getItem("token");
+      if (!token) {
+        navigate("/prisijungti");
+        return;
+      }
+
       const res = await fetch(`${API_URL}/api/products/${productId}/issiusta`, {
         method: "PATCH",
         headers: {
@@ -571,7 +589,7 @@ const Profilis = () => {
 
                       <div className="my-work-actions">
                         <Link
-                          to={`/kurinys/${workId}`}
+                          to={`/menininku-darbai/${workId}`}
                           className="btn-view-work"
                         >
                           Peržiūrėti
