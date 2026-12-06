@@ -1,9 +1,23 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useFetch } from "../hooks/useFetch";
 import "./Menininkai.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
+const getImageUrl = (imgPath) => {
+  if (!imgPath || typeof imgPath !== "string") return "";
+  const trimmed = imgPath.trim();
+  if (!trimmed) return "";
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("blob:")
+  ) {
+    return trimmed;
+  }
+  return `${API_URL}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
+};
 
 const extractUsers = (raw) => {
   if (Array.isArray(raw)) return raw;
@@ -26,6 +40,40 @@ const Menininkai = () => {
   const [pasirinktasZanras, setPasirinktasZanras] = useState("Visi");
   const [paieska, setPaieska] = useState("");
 
+  const menininkaiList = useMemo(
+    () => extractUsers(rawMenininkai),
+    [rawMenininkai],
+  );
+
+  const zanrai = useMemo(
+    () => [
+      "Visi",
+      ...new Set(
+        menininkaiList
+          .flatMap((m) => (Array.isArray(m?.zanrai) ? m.zanrai : []))
+          .filter(Boolean),
+      ),
+    ],
+    [menininkaiList],
+  );
+
+  const filtruotiMenininkai = useMemo(() => {
+    const paieskosFraze = paieska.trim().toLowerCase();
+
+    return menininkaiList.filter((m) => {
+      const mZanrai = Array.isArray(m?.zanrai) ? m.zanrai : [];
+      const atitinkaZanra =
+        pasirinktasZanras === "Visi" || mZanrai.includes(pasirinktasZanras);
+      const artistName = m?.name || m?.vardas || "";
+      const atitinkaPaieska =
+        !paieskosFraze ||
+        artistName.toLowerCase().includes(paieskosFraze) ||
+        m?.aprasymas?.toLowerCase().includes(paieskosFraze);
+
+      return atitinkaZanra && atitinkaPaieska;
+    });
+  }, [menininkaiList, pasirinktasZanras, paieska]);
+
   if (loading) {
     return <div className="menininkai-status">Kraunami menininkai...</div>;
   }
@@ -33,31 +81,6 @@ const Menininkai = () => {
   if (error) {
     return <div className="menininkai-status">Klaida: {error}</div>;
   }
-
-  const menininkaiList = extractUsers(rawMenininkai);
-
-  const zanrai = [
-    "Visi",
-    ...new Set(
-      menininkaiList
-        .flatMap((m) => (Array.isArray(m?.zanrai) ? m.zanrai : []))
-        .filter(Boolean),
-    ),
-  ];
-
-  const filtruotiMenininkai = menininkaiList.filter((m) => {
-    const mZanrai = Array.isArray(m?.zanrai) ? m.zanrai : [];
-    const atitinkaZanra =
-      pasirinktasZanras === "Visi" || mZanrai.includes(pasirinktasZanras);
-    const paieskosFraze = paieska.trim().toLowerCase();
-    const artistName = m?.name || m?.vardas || "";
-    const atitinkaPaieska =
-      !paieskosFraze ||
-      artistName.toLowerCase().includes(paieskosFraze) ||
-      m?.aprasymas?.toLowerCase().includes(paieskosFraze);
-
-    return atitinkaZanra && atitinkaPaieska;
-  });
 
   return (
     <div className="menininkai-container">
@@ -123,12 +146,11 @@ const Menininkai = () => {
           {filtruotiMenininkai.map((m, index) => {
             const artistId = m._id || m.id;
             const artistName = m.name || m.vardas || "Menininkas";
+            const fallbackAvatar = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
+              artistName,
+            )}`;
             const avatarSrc =
-              m.profileImage ||
-              m.nuotrauka ||
-              `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
-                artistName,
-              )}`;
+              getImageUrl(m.profileImage || m.nuotrauka) || fallbackAvatar;
 
             return (
               <div
@@ -141,11 +163,8 @@ const Menininkai = () => {
                     alt={artistName}
                     className="menininkas-avatar"
                     onError={(e) => {
-                      const fallback = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(
-                        artistName,
-                      )}`;
-                      if (e.currentTarget.src !== fallback) {
-                        e.currentTarget.src = fallback;
+                      if (e.currentTarget.src !== fallbackAvatar) {
+                        e.currentTarget.src = fallbackAvatar;
                       }
                     }}
                   />

@@ -3,6 +3,22 @@ import { MENO_ZANRAI } from "../constants/genres";
 import "./EditProductModal.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const MAX_PHOTOS = 3;
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+
+const getImageUrl = (imgPath) => {
+  if (!imgPath || typeof imgPath !== "string") return "";
+  const trimmed = imgPath.trim();
+  if (!trimmed) return "";
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("blob:")
+  ) {
+    return trimmed;
+  }
+  return `${API_URL}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
+};
 
 const EditProductModal = ({ product, onClose, onSaved }) => {
   const [pavadinimas, setPavadinimas] = useState("");
@@ -27,7 +43,9 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
     setMatmenys(product.matmenys || "");
     setMetai(product.metai || "");
     setAprasas(product.aprasas || "");
-    setEsamosNuotraukos(product.nuotraukos || []);
+    setEsamosNuotraukos(
+      Array.isArray(product.nuotraukos) ? product.nuotraukos : [],
+    );
     setNaujiFailai([]);
     setVirselioIndeksas(0);
     setKlaida("");
@@ -49,10 +67,32 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
 
   const handleNewFilesChange = (e) => {
     const pasirinkti = Array.from(e.target.files || []);
-    if (esamosNuotraukos.length + pasirinkti.length > 3) {
-      setKlaida("Iš viso galima turėti ne daugiau nei 3 nuotraukas.");
+    if (pasirinkti.length === 0) return;
+
+    if (esamosNuotraukos.length + pasirinkti.length > MAX_PHOTOS) {
+      setKlaida(
+        `Iš viso galima turėti ne daugiau nei ${MAX_PHOTOS} nuotraukas.`,
+      );
+      e.target.value = "";
       return;
     }
+
+    const invalidType = pasirinkti.find(
+      (file) => !file.type.startsWith("image/"),
+    );
+    if (invalidType) {
+      setKlaida("Visi pasirinkti failai turi būti nuotraukos.");
+      e.target.value = "";
+      return;
+    }
+
+    const tooLarge = pasirinkti.find((file) => file.size > MAX_FILE_SIZE_BYTES);
+    if (tooLarge) {
+      setKlaida("Kiekviena nuotrauka negali būti didesnė nei 5 MB.");
+      e.target.value = "";
+      return;
+    }
+
     setKlaida("");
     setNaujiFailai(pasirinkti);
   };
@@ -65,8 +105,8 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
       setKlaida("Būtina palikti bent vieną nuotrauką.");
       return;
     }
-    if (bendrasNuotraukuSkaicius > 3) {
-      setKlaida("Maksimaliai leidžiamos 3 nuotraukos.");
+    if (bendrasNuotraukuSkaicius > MAX_PHOTOS) {
+      setKlaida(`Maksimaliai leidžiamos ${MAX_PHOTOS} nuotraukos.`);
       return;
     }
 
@@ -76,16 +116,22 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
       return;
     }
 
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setKlaida("Sesija baigėsi. Prisijunkite iš naujo.");
+      return;
+    }
+
     setSaving(true);
     try {
       const formData = new FormData();
-      formData.append("pavadinimas", pavadinimas);
-      formData.append("kaina", kaina);
+      formData.append("pavadinimas", pavadinimas.trim());
+      formData.append("kaina", String(kaina));
       formData.append("kategorija", kategorija);
-      formData.append("matmenys", matmenys);
-      if (metai) formData.append("metai", metai);
-      formData.append("aprasas", aprasas);
-      formData.append("virselioIndeksas", virselioIndeksas);
+      formData.append("matmenys", matmenys.trim());
+      if (metai) formData.append("metai", String(metai));
+      formData.append("aprasas", aprasas.trim());
+      formData.append("virselioIndeksas", String(virselioIndeksas));
 
       esamosNuotraukos.forEach((url) => {
         formData.append("esamosNuotraukos", url);
@@ -98,7 +144,7 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
       const response = await fetch(`${API_URL}/api/products/${productId}`, {
         method: "PUT",
         headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          Authorization: `Bearer ${token}`,
         },
         body: formData,
       });
@@ -147,8 +193,9 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
 
         <form onSubmit={handleSubmit} className="edit-modal-form">
           <div className="edit-form-group">
-            <label>Pavadinimas *</label>
+            <label htmlFor="edit-prod-title">Pavadinimas *</label>
             <input
+              id="edit-prod-title"
               type="text"
               value={pavadinimas}
               onChange={(e) => setPavadinimas(e.target.value)}
@@ -158,8 +205,9 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
 
           <div className="edit-form-row">
             <div className="edit-form-group">
-              <label>Kaina (€) *</label>
+              <label htmlFor="edit-prod-price">Kaina (€) *</label>
               <input
+                id="edit-prod-price"
                 type="number"
                 min="1"
                 step="0.01"
@@ -170,8 +218,9 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
             </div>
 
             <div className="edit-form-group">
-              <label>Žanras *</label>
+              <label htmlFor="edit-prod-category">Žanras *</label>
               <select
+                id="edit-prod-category"
                 value={kategorija}
                 onChange={(e) => setKategorija(e.target.value)}
               >
@@ -186,8 +235,9 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
 
           <div className="edit-form-row">
             <div className="edit-form-group">
-              <label>Matmenys</label>
+              <label htmlFor="edit-prod-dimensions">Matmenys</label>
               <input
+                id="edit-prod-dimensions"
                 type="text"
                 placeholder="Pvz., 50 × 70 cm"
                 value={matmenys}
@@ -196,8 +246,9 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
             </div>
 
             <div className="edit-form-group">
-              <label>Metai</label>
+              <label htmlFor="edit-prod-year">Metai</label>
               <input
+                id="edit-prod-year"
                 type="number"
                 min="1900"
                 max={new Date().getFullYear()}
@@ -208,8 +259,9 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
           </div>
 
           <div className="edit-form-group">
-            <label>Aprašymas *</label>
+            <label htmlFor="edit-prod-desc">Aprašymas *</label>
             <textarea
+              id="edit-prod-desc"
               rows="4"
               value={aprasas}
               onChange={(e) => setAprasas(e.target.value)}
@@ -226,8 +278,8 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
             ) : (
               <div className="edit-photos-grid">
                 {esamosNuotraukos.map((url, idx) => (
-                  <div key={url + idx} className="edit-photo-thumb">
-                    <img src={url} alt={`Nuotrauka ${idx + 1}`} />
+                  <div key={`${url}-${idx}`} className="edit-photo-thumb">
+                    <img src={getImageUrl(url)} alt={`Nuotrauka ${idx + 1}`} />
                     <button
                       type="button"
                       className="edit-photo-remove"
@@ -243,15 +295,16 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
           </div>
 
           <div className="edit-form-group">
-            <label>
-              Pridėti naujų nuotraukų (galima iki {3 - esamosNuotraukos.length}{" "}
-              vnt.)
+            <label htmlFor="edit-prod-new-photos">
+              Pridėti naujų nuotraukų (galima iki{" "}
+              {Math.max(0, MAX_PHOTOS - esamosNuotraukos.length)} vnt.)
             </label>
             <input
+              id="edit-prod-new-photos"
               type="file"
               accept="image/*"
               multiple
-              disabled={esamosNuotraukos.length >= 3}
+              disabled={esamosNuotraukos.length >= MAX_PHOTOS}
               onChange={handleNewFilesChange}
             />
             {naujiFailai.length > 0 && (
@@ -263,8 +316,9 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
 
           {bendrasNuotraukuSkaicius > 1 && (
             <div className="edit-form-group">
-              <label>Viršelio nuotrauka</label>
+              <label htmlFor="edit-prod-cover">Viršelio nuotrauka</label>
               <select
+                id="edit-prod-cover"
                 value={virselioIndeksas}
                 onChange={(e) => setVirselioIndeksas(Number(e.target.value))}
               >

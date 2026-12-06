@@ -5,7 +5,7 @@ import "./AddProduct.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const MAX_FILES = 3;
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 
 const AddProduct = ({ user }) => {
   const navigate = useNavigate();
@@ -25,6 +25,7 @@ const AddProduct = ({ user }) => {
 
     if (selectedFiles.length > MAX_FILES) {
       setKlaida(`Galite įkelti ne daugiau nei ${MAX_FILES} nuotraukas.`);
+      e.target.value = "";
       return;
     }
 
@@ -35,6 +36,7 @@ const AddProduct = ({ user }) => {
       setKlaida(
         "Visi pasirinkti failai turi būti nuotraukos (JPG, PNG, WEBP ir pan.).",
       );
+      e.target.value = "";
       return;
     }
 
@@ -43,6 +45,7 @@ const AddProduct = ({ user }) => {
     );
     if (tooLarge) {
       setKlaida("Kiekviena nuotrauka negali būti didesnė nei 5 MB.");
+      e.target.value = "";
       return;
     }
 
