@@ -164,7 +164,15 @@ const DarboInfo = () => {
             <p className="product-info-author">
               Kūrinio autorius: {produktas.autorius}
             </p>
-            <p className="product-info-price">{produktas.kaina} €</p>
+            <p className="product-info-price">
+              {Number(produktas.kaina || 0).toFixed(2)} €
+            </p>
+            <p>
+              Būsena:{" "}
+              <strong>
+                {produktas.isParduotas ? "Parduotas" : "Parduodamas"}
+              </strong>
+            </p>
             <p>Žanras: {produktas.kategorija}</p>
             {produktas.matmenys && <p>Matmenys: {produktas.matmenys}</p>}
             {produktas.metai && <p>Metai: {produktas.metai}</p>}

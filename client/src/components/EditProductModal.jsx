@@ -4,7 +4,7 @@ import "./EditProductModal.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const MAX_PHOTOS = 3;
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024;
 
 const getImageUrl = (imgPath) => {
   if (!imgPath || typeof imgPath !== "string") return "";
@@ -88,7 +88,7 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
 
     const tooLarge = pasirinkti.find((file) => file.size > MAX_FILE_SIZE_BYTES);
     if (tooLarge) {
-      setKlaida("Kiekviena nuotrauka negali būti didesnė nei 5 MB.");
+      setKlaida("Kiekviena nuotrauka negali būti didesnė nei 8 MB.");
       e.target.value = "";
       return;
     }
@@ -209,7 +209,7 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
               <input
                 id="edit-prod-price"
                 type="number"
-                min="1"
+                min="0"
                 step="0.01"
                 value={kaina}
                 onChange={(e) => setKaina(e.target.value)}

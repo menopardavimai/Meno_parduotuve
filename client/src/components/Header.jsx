@@ -39,6 +39,8 @@ const Header = ({ user, setUser }) => {
     }
   };
 
+  const displayName = user?.vardas || user?.name || "Profilis";
+
   return (
     <header className="site-header">
       <div className="header-inner">
@@ -148,7 +150,7 @@ const Header = ({ user, setUser }) => {
                 className="btn-profile-link"
                 onClick={() => setMenuOpen(false)}
               >
-                <span className="user-avatar-mini">👤</span> {user.vardas}
+                <span className="user-avatar-mini">👤</span> {displayName}
               </Link>
               <button onClick={handleLogout} className="btn-logout">
                 Atsijungti

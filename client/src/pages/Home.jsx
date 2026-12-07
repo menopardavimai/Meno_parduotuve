@@ -172,7 +172,9 @@ const Home = () => {
                   </div>
                   <div className="card-details">
                     <div className="card-top-row">
-                      <span className="card-price">{darbas.kaina} €</span>
+                      <span className="card-price">
+                        {Number(darbas.kaina || 0).toFixed(2)} €
+                      </span>
                       <span className="card-shipping">
                         {darbas.isParduotas
                           ? "Parduota"

@@ -6,6 +6,9 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const FALLBACK_ARTWORK_IMG =
   "https://placehold.co/500x500?text=Nera+Nuotraukos";
 
+const BUYER_PROTECTION_PERCENT = 0.05;
+const BUYER_PROTECTION_FIXED = 0.7;
+
 const KURJERIAI = Object.freeze([
   {
     id: "dpd",
@@ -33,6 +36,17 @@ const KURJERIAI = Object.freeze([
   },
 ]);
 
+const getStoredUserEmail = () => {
+  try {
+    const raw = localStorage.getItem("user");
+    if (!raw) return "";
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.email === "string" ? parsed.email.trim() : "";
+  } catch {
+    return "";
+  }
+};
+
 const Isigyti = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -45,12 +59,12 @@ const Isigyti = () => {
 
   const { produktas, pagrindineFoto } = location.state || {};
 
-  const [pirkejas, setPirkejas] = useState({
+  const [pirkejas, setPirkejas] = useState(() => ({
     vardas: "",
-    elPastas: "",
+    elPastas: getStoredUserEmail(),
     telefonas: "",
     adresas: "",
-  });
+  }));
 
   useEffect(() => {
     return () => {
@@ -70,8 +84,17 @@ const Isigyti = () => {
   }
 
   const productId = produktas.id || produktas._id;
-  const basePrice = Number(produktas.kaina) || 0;
-  const galutineKaina = (basePrice + pasirinktasKurjeris.kaina).toFixed(2);
+  const basePrice = Number((Number(produktas.kaina) || 0).toFixed(2));
+  const shippingPrice = Number(
+    (Number(pasirinktasKurjeris.kaina) || 0).toFixed(2),
+  );
+  const buyerProtectionFee = Number(
+    (basePrice * BUYER_PROTECTION_PERCENT + BUYER_PROTECTION_FIXED).toFixed(2),
+  );
+  const galutineKainaNum = Number(
+    (basePrice + shippingPrice + buyerProtectionFee).toFixed(2),
+  );
+  const galutineKaina = galutineKainaNum.toFixed(2);
   const previewSrc =
     pagrindineFoto || produktas.nuotraukos?.[0] || FALLBACK_ARTWORK_IMG;
 
@@ -87,6 +110,7 @@ const Isigyti = () => {
     setLoading(true);
 
     try {
+      // TODO: Vėliau prieš užregistruojant užsakymą prijungti tikrą Stripe PaymentIntent mokėjimą.
       const response = await fetch(
         `${API_URL}/api/products/${productId}/pirkti`,
         {
@@ -99,8 +123,10 @@ const Isigyti = () => {
               telefonas: pirkejas.telefonas.trim(),
               adresas: pirkejas.adresas.trim(),
               kurjeris: pasirinktasKurjeris.pavadinimas,
-              pristatymoKaina: pasirinktasKurjeris.kaina,
-              bendraSuma: galutineKaina,
+              pristatymoKaina: shippingPrice,
+              pirkejoApsaugosMokestis: buyerProtectionFee,
+              pardavejoSuma: basePrice,
+              bendraSuma: galutineKainaNum,
             },
           }),
         },
@@ -143,8 +169,9 @@ const Isigyti = () => {
               užsakytas.
             </p>
             <p className="sub-text">
-              Siunta bus perduota kurjeriui ({pasirinktasKurjeris.pavadinimas}).
-              Autorius ({produktas.autorius}) gavo jūsų užsakymo informaciją.
+              Lėšos ({galutineKaina} €) sulaikytos sistemoje (simuliuotas Stripe
+              Connect escrow), kol patvirtinsite kūrinio gavimą. Autorius (
+              {produktas.autorius}) gavo užsakymo informaciją.
             </p>
           </div>
         </div>
@@ -176,12 +203,16 @@ const Isigyti = () => {
 
               <div className="summary-lines">
                 <div className="summary-line">
-                  <span>Kūrinio kaina</span>
+                  <span>Kūrinio kaina (pardavėjui)</span>
                   <span>{basePrice.toFixed(2)} €</span>
                 </div>
                 <div className="summary-line">
                   <span>Pristatymas ({pasirinktasKurjeris.pavadinimas})</span>
-                  <span>{pasirinktasKurjeris.kaina.toFixed(2)} €</span>
+                  <span>{shippingPrice.toFixed(2)} €</span>
+                </div>
+                <div className="summary-line">
+                  <span>Pirkėjo apsaugos mokestis</span>
+                  <span>{buyerProtectionFee.toFixed(2)} €</span>
                 </div>
                 <div className="summary-line summary-total">
                   <span>Iš viso mokėti</span>

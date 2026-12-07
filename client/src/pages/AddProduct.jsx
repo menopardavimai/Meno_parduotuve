@@ -1,11 +1,11 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { MENO_ZANRAI } from "../constants/genres";
 import "./AddProduct.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const MAX_FILES = 3;
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024;
 
 const AddProduct = ({ user }) => {
   const navigate = useNavigate();
@@ -17,8 +17,20 @@ const AddProduct = ({ user }) => {
   const [metai, setMetai] = useState(new Date().getFullYear());
   const [aprasas, setAprasas] = useState("");
   const [nuotraukos, setNuotraukos] = useState([]);
+  const [virselioIndeksas, setVirselioIndeksas] = useState(0);
   const [klaida, setKlaida] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const previewUrls = useMemo(
+    () => nuotraukos.map((file) => URL.createObjectURL(file)),
+    [nuotraukos],
+  );
+
+  useEffect(() => {
+    return () => {
+      previewUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [previewUrls]);
 
   const handleFileChange = (e) => {
     const selectedFiles = Array.from(e.target.files || []);
@@ -44,13 +56,14 @@ const AddProduct = ({ user }) => {
       (file) => file.size > MAX_FILE_SIZE_BYTES,
     );
     if (tooLarge) {
-      setKlaida("Kiekviena nuotrauka negali būti didesnė nei 5 MB.");
+      setKlaida("Kiekviena nuotrauka negali būti didesnė nei 8 MB.");
       e.target.value = "";
       return;
     }
 
     setKlaida("");
     setNuotraukos(selectedFiles);
+    setVirselioIndeksas(0);
   };
 
   const handleSubmit = async (e) => {
@@ -85,6 +98,7 @@ const AddProduct = ({ user }) => {
       formData.append("matmenys", matmenys.trim());
       if (metai) formData.append("metai", String(metai));
       formData.append("aprasas", aprasas.trim());
+      formData.append("virselioIndeksas", String(virselioIndeksas));
 
       nuotraukos.forEach((file) => {
         formData.append("nuotraukos", file);
@@ -151,7 +165,7 @@ const AddProduct = ({ user }) => {
               <input
                 id="prod-price"
                 type="number"
-                min="1"
+                min="0"
                 step="0.01"
                 placeholder="150"
                 value={kaina}
@@ -228,11 +242,40 @@ const AddProduct = ({ user }) => {
               required
             />
             {nuotraukos.length > 0 && (
-              <p className="files-selected-info">
-                Pasirinkta failų: <strong>{nuotraukos.length}</strong>
-              </p>
+              <>
+                <p className="files-selected-info">
+                  Pasirinkta failų: <strong>{nuotraukos.length}</strong>
+                </p>
+                <div className="add-product-previews">
+                  {previewUrls.map((url, idx) => (
+                    <img
+                      key={`${url}-${idx}`}
+                      src={url}
+                      alt={`Peržiūra ${idx + 1}`}
+                      className="add-product-preview-thumb"
+                    />
+                  ))}
+                </div>
+              </>
             )}
           </div>
+
+          {nuotraukos.length > 1 && (
+            <div className="form-group">
+              <label htmlFor="prod-cover">Viršelio nuotrauka</label>
+              <select
+                id="prod-cover"
+                value={virselioIndeksas}
+                onChange={(e) => setVirselioIndeksas(Number(e.target.value))}
+              >
+                {nuotraukos.map((file, idx) => (
+                  <option key={`${file.name}-${idx}`} value={idx}>
+                    Nuotrauka #{idx + 1} ({file.name})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="form-actions">
             <button

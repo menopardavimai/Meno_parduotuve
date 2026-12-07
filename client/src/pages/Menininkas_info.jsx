@@ -16,6 +16,12 @@ const extractList = (raw, keys) => {
   return [];
 };
 
+const isPromotedActive = (until) => {
+  if (!until) return false;
+  const ts = new Date(until).getTime();
+  return Number.isFinite(ts) && ts > Date.now();
+};
+
 const MenininkasInfo = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -71,11 +77,20 @@ const MenininkasInfo = () => {
             .trim()
             .toLowerCase();
           const menininkoDarbai = artistName
-            ? productsList.filter(
-                (p) =>
-                  typeof p?.autorius === "string" &&
-                  p.autorius.trim().toLowerCase() === artistName,
-              )
+            ? productsList
+                .filter(
+                  (p) =>
+                    typeof p?.autorius === "string" &&
+                    p.autorius.trim().toLowerCase() === artistName,
+                )
+                .sort((a, b) => {
+                  const aPromo =
+                    !a?.isParduotas && isPromotedActive(a?.iskeltasIki);
+                  const bPromo =
+                    !b?.isParduotas && isPromotedActive(b?.iskeltasIki);
+                  if (aPromo !== bPromo) return aPromo ? -1 : 1;
+                  return (Number(b?.id) || 0) - (Number(a?.id) || 0);
+                })
             : [];
           setDarbai(menininkoDarbai);
         }
@@ -209,7 +224,11 @@ const MenininkasInfo = () => {
                   </div>
                   <div className="work-card-info">
                     <h3>{darbas.pavadinimas}</h3>
-                    <p className="work-price">{darbas.kaina} €</p>
+                    <p className="work-price">
+                      {darbas.isParduotas
+                        ? "Parduotas"
+                        : `${Number(darbas.kaina || 0).toFixed(2)} €`}
+                    </p>
                   </div>
                 </div>
               );

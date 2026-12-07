@@ -79,7 +79,7 @@ app.post("/api/login", async (req, res) => {
         telefonas: user.telefonas || "",
         zanrai: user.zanrai || [],
         aprasymas: user.aprasymas || "",
-        noriSavaitesMenininko: user.noriSavaitesMenininko || false,
+        iskeltasIki: user.iskeltasIki || null,
       },
     });
   } catch {

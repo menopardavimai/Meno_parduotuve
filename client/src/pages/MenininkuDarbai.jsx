@@ -17,6 +17,12 @@ const extractProducts = (raw) => {
   return [];
 };
 
+const isPromotedActive = (until) => {
+  if (!until) return false;
+  const ts = new Date(until).getTime();
+  return Number.isFinite(ts) && ts > Date.now();
+};
+
 const getSortTimestamp = (item) => {
   if (item?.createdAt) {
     const parsed = Date.parse(item.createdAt);
@@ -100,6 +106,10 @@ const MenininkuDarbai = () => {
       return atitinkaZanra && atitinkaPaieska && atitinkaBusena;
     })
     .sort((a, b) => {
+      const aPromo = !a?.isParduotas && isPromotedActive(a?.iskeltasIki);
+      const bPromo = !b?.isParduotas && isPromotedActive(b?.iskeltasIki);
+      if (aPromo !== bPromo) return aPromo ? -1 : 1;
+
       if (rikiavimas === "kaina-asc")
         return Number(a?.kaina) - Number(b?.kaina);
       if (rikiavimas === "kaina-desc")
@@ -195,6 +205,8 @@ const MenininkuDarbai = () => {
           {filtruotiDarbai.map((darbas, index) => {
             const workId = darbas.id || darbas._id;
             const workImg = darbas.nuotraukos?.[0] || FALLBACK_ARTWORK_IMG;
+            const promoted =
+              !darbas.isParduotas && isPromotedActive(darbas.iskeltasIki);
 
             return (
               <div
@@ -216,6 +228,8 @@ const MenininkuDarbai = () => {
                   />
                   {darbas.isParduotas ? (
                     <span className="darbas-sold-badge">Parduota</span>
+                  ) : promoted ? (
+                    <span className="darbas-badge">★ Iškeltas</span>
                   ) : (
                     darbas.kategorija && (
                       <span className="darbas-badge">{darbas.kategorija}</span>
@@ -230,7 +244,9 @@ const MenininkuDarbai = () => {
                     {darbas.matmenys ? ` · ${darbas.matmenys}` : ""}
                   </p>
                   <div className="darbas-footer">
-                    <span className="darbas-price">{darbas.kaina} €</span>
+                    <span className="darbas-price">
+                      {Number(darbas.kaina || 0).toFixed(2)} €
+                    </span>
                     <span className="darbas-more">Plačiau →</span>
                   </div>
                 </div>

@@ -29,6 +29,12 @@ const extractUsers = (raw) => {
   return [];
 };
 
+const isPromotedActive = (until) => {
+  if (!until) return false;
+  const ts = new Date(until).getTime();
+  return Number.isFinite(ts) && ts > Date.now();
+};
+
 const Menininkai = () => {
   const {
     data: rawMenininkai,
@@ -60,18 +66,25 @@ const Menininkai = () => {
   const filtruotiMenininkai = useMemo(() => {
     const paieskosFraze = paieska.trim().toLowerCase();
 
-    return menininkaiList.filter((m) => {
-      const mZanrai = Array.isArray(m?.zanrai) ? m.zanrai : [];
-      const atitinkaZanra =
-        pasirinktasZanras === "Visi" || mZanrai.includes(pasirinktasZanras);
-      const artistName = m?.name || m?.vardas || "";
-      const atitinkaPaieska =
-        !paieskosFraze ||
-        artistName.toLowerCase().includes(paieskosFraze) ||
-        m?.aprasymas?.toLowerCase().includes(paieskosFraze);
+    return menininkaiList
+      .filter((m) => {
+        const mZanrai = Array.isArray(m?.zanrai) ? m.zanrai : [];
+        const atitinkaZanra =
+          pasirinktasZanras === "Visi" || mZanrai.includes(pasirinktasZanras);
+        const artistName = m?.name || m?.vardas || "";
+        const atitinkaPaieska =
+          !paieskosFraze ||
+          artistName.toLowerCase().includes(paieskosFraze) ||
+          m?.aprasymas?.toLowerCase().includes(paieskosFraze);
 
-      return atitinkaZanra && atitinkaPaieska;
-    });
+        return atitinkaZanra && atitinkaPaieska;
+      })
+      .sort((a, b) => {
+        const aPromo = isPromotedActive(a?.iskeltasIki);
+        const bPromo = isPromotedActive(b?.iskeltasIki);
+        if (aPromo !== bPromo) return aPromo ? -1 : 1;
+        return 0;
+      });
   }, [menininkaiList, pasirinktasZanras, paieska]);
 
   if (loading) {
@@ -151,6 +164,7 @@ const Menininkai = () => {
             )}`;
             const avatarSrc =
               getImageUrl(m.profileImage || m.nuotrauka) || fallbackAvatar;
+            const promoted = isPromotedActive(m?.iskeltasIki);
 
             return (
               <div
@@ -185,7 +199,9 @@ const Menininkai = () => {
                 </div>
 
                 <div className="menininkas-card-body">
-                  <h3>{artistName}</h3>
+                  <h3>
+                    {artistName} {promoted ? "★" : ""}
+                  </h3>
                   {m.aprasymas && (
                     <p className="menininkas-bio">
                       {m.aprasymas.length > 95
