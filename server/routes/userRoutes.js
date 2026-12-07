@@ -1,5 +1,6 @@
 import express from "express";
 import multer from "multer";
+import Stripe from "stripe";
 import UserModel from "../models/UserModel.js";
 import ProductModel from "../models/ProductModel.js";
 import { protect } from "../middleware/authMiddleware.js";
@@ -18,6 +19,30 @@ const PROFILE_PROMO_PLANS = {
   7: 5,
   14: 9,
 };
+
+const getStripeClient = () => {
+  const secretKey = process.env.STRIPE_SECRET_KEY;
+  if (!secretKey) return null;
+  return new Stripe(secretKey);
+};
+
+const getFrontendUrl = () => {
+  const raw = process.env.FRONTEND_URL || "http://localhost:5173";
+  return raw.replace(/\/+$/, "");
+};
+
+const serializeUser = (user) => ({
+  id: user._id,
+  vardas: user.name,
+  email: user.email,
+  profileImage: user.profileImage,
+  telefonas: user.telefonas || "",
+  zanrai: user.zanrai || [],
+  aprasymas: user.aprasymas || "",
+  iskeltasIki: user.iskeltasIki || null,
+  stripeAccountId: user.stripeAccountId || "",
+  stripeOnboardingComplete: Boolean(user.stripeOnboardingComplete),
+});
 
 const escapeRegExp = (value = "") =>
   String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -107,6 +132,137 @@ router.get("/search", async (req, res) => {
   }
 });
 
+router.post("/:id/stripe/onboard", protect, async (req, res) => {
+  try {
+    if (String(req.userId) !== String(req.params.id)) {
+      return res.status(403).json({
+        success: false,
+        message: "Galite prijungti tik savo Stripe paskyrą",
+      });
+    }
+
+    const stripe = getStripeClient();
+    if (!stripe) {
+      return res.status(500).json({
+        success: false,
+        message: "Serverio konfigūracijoje trūksta STRIPE_SECRET_KEY",
+      });
+    }
+
+    const user = await UserModel.findById(req.params.id);
+    if (!user) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Vartotojas nerastas" });
+    }
+
+    let accountId = user.stripeAccountId;
+    if (!accountId) {
+      const account = await stripe.accounts.create({
+        type: "express",
+        country: "LT",
+        email: user.email,
+        capabilities: {
+          transfers: { requested: true },
+        },
+        business_profile: {
+          name: user.name,
+        },
+        metadata: {
+          userId: String(user._id),
+        },
+      });
+      accountId = account.id;
+      user.stripeAccountId = accountId;
+      user.stripeOnboardingComplete = Boolean(
+        account.details_submitted && account.payouts_enabled,
+      );
+      await user.save();
+    }
+
+    const frontendUrl = getFrontendUrl();
+    const accountLink = await stripe.accountLinks.create({
+      account: accountId,
+      refresh_url: `${frontendUrl}/profilis?stripe=refresh`,
+      return_url: `${frontendUrl}/profilis?stripe=return`,
+      type: "account_onboarding",
+    });
+
+    return res.json({
+      success: true,
+      url: accountLink.url,
+      stripeAccountId: accountId,
+      user: serializeUser(user),
+    });
+  } catch (error) {
+    console.error("Stripe Connect onboarding klaida:", error);
+    return res.status(500).json({
+      success: false,
+      message: error?.message || "Nepavyko sukurti Stripe Connect nuorodos",
+    });
+  }
+});
+
+router.get("/:id/stripe/status", protect, async (req, res) => {
+  try {
+    if (String(req.userId) !== String(req.params.id)) {
+      return res.status(403).json({
+        success: false,
+        message: "Neturite teisės peržiūrėti šios paskyros būsenos",
+      });
+    }
+
+    const user = await UserModel.findById(req.params.id);
+    if (!user) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Vartotojas nerastas" });
+    }
+
+    if (!user.stripeAccountId) {
+      return res.json({
+        success: true,
+        stripeAccountId: "",
+        stripeOnboardingComplete: false,
+        user: serializeUser(user),
+      });
+    }
+
+    const stripe = getStripeClient();
+    if (!stripe) {
+      return res.status(500).json({
+        success: false,
+        message: "Serverio konfigūracijoje trūksta STRIPE_SECRET_KEY",
+      });
+    }
+
+    const account = await stripe.accounts.retrieve(user.stripeAccountId);
+    const isComplete = Boolean(
+      account.details_submitted && account.capabilities?.transfers === "active",
+    );
+
+    if (user.stripeOnboardingComplete !== isComplete) {
+      user.stripeOnboardingComplete = isComplete;
+      await user.save();
+    }
+
+    return res.json({
+      success: true,
+      stripeAccountId: user.stripeAccountId,
+      stripeOnboardingComplete: isComplete,
+      detailsSubmitted: Boolean(account.details_submitted),
+      payoutsEnabled: Boolean(account.payouts_enabled),
+      user: serializeUser(user),
+    });
+  } catch (error) {
+    console.error("Stripe paskyros būsenos klaida:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Nepavyko patikrinti Stripe paskyros būsenos",
+    });
+  }
+});
+
 router.patch("/:id/iskelti", protect, async (req, res) => {
   try {
     if (String(req.userId) !== String(req.params.id)) {
@@ -145,24 +301,13 @@ router.patch("/:id/iskelti", protect, async (req, res) => {
       success: true,
       message: `Profilis sėkmingai iškeltas ${dienos} d. (${PROFILE_PROMO_PLANS[dienos]} € simuliuotas mokėjimas)`,
       iskeltasIki: user.iskeltasIki,
-      user: {
-        id: user._id,
-        vardas: user.name,
-        email: user.email,
-        profileImage: user.profileImage,
-        telefonas: user.telefonas || "",
-        zanrai: user.zanrai || [],
-        aprasymas: user.aprasymas || "",
-        iskeltasIki: user.iskeltasIki,
-      },
+      user: serializeUser(user),
     });
   } catch {
-    return res
-      .status(500)
-      .json({
-        success: false,
-        message: "Nepavyko aktyvuoti profilio iškėlimo",
-      });
+    return res.status(500).json({
+      success: false,
+      message: "Nepavyko aktyvuoti profilio iškėlimo",
+    });
   }
 });
 
@@ -245,16 +390,7 @@ router.put("/:id", protect, uploadProfileImage, async (req, res) => {
 
     return res.json({
       success: true,
-      user: {
-        id: user._id,
-        vardas: user.name,
-        email: user.email,
-        profileImage: user.profileImage,
-        telefonas: user.telefonas || "",
-        zanrai: user.zanrai || [],
-        aprasymas: user.aprasymas || "",
-        iskeltasIki: user.iskeltasIki || null,
-      },
+      user: serializeUser(user),
     });
   } catch (error) {
     if (error?.code === 11000) {

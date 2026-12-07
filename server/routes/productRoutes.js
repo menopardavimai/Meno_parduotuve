@@ -1,5 +1,6 @@
 import express from "express";
 import multer from "multer";
+import Stripe from "stripe";
 import ProductModel from "../models/ProductModel.js";
 import UserModel from "../models/UserModel.js";
 import { protect } from "../middleware/authMiddleware.js";
@@ -17,6 +18,29 @@ const ALLOWED_MIME_TYPES = new Set([
 const PRODUCT_PROMO_PLANS = {
   7: 3,
   14: 5,
+};
+
+const BUYER_PROTECTION_PERCENT = 0.05;
+const BUYER_PROTECTION_FIXED = 0.7;
+
+const KURJERIU_KAINOS = {
+  "DPD kurjeris į namus": 4.5,
+  "Omniva paštomatas": 2.99,
+  "Venipak kurjeris (trapūs siuntiniai)": 5.5,
+  "LP Express kurjeris": 3.99,
+};
+
+const roundMoney = (num) => Number((Number(num) || 0).toFixed(2));
+
+const getStripeClient = () => {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) return null;
+  return new Stripe(key);
+};
+
+const getFrontendUrl = () => {
+  const raw = process.env.FRONTEND_URL || "http://localhost:5173";
+  return raw.replace(/\/+$/, "");
 };
 
 const upload = multer({
@@ -67,6 +91,24 @@ const applyCoverIndex = (urls, coverIndexRaw) => {
     list.unshift(selected);
   }
   return list;
+};
+
+const calculateOrderTotals = (productKaina, kurjerisPavadinimas) => {
+  const pardavejoSuma = roundMoney(productKaina);
+  const pristatymoKaina = roundMoney(KURJERIU_KAINOS[kurjerisPavadinimas] ?? 0);
+  const pirkejoApsaugosMokestis = roundMoney(
+    pardavejoSuma * BUYER_PROTECTION_PERCENT + BUYER_PROTECTION_FIXED,
+  );
+  const bendraSuma = roundMoney(
+    pardavejoSuma + pristatymoKaina + pirkejoApsaugosMokestis,
+  );
+
+  return {
+    pardavejoSuma,
+    pristatymoKaina,
+    pirkejoApsaugosMokestis,
+    bendraSuma,
+  };
 };
 
 router.get("/", async (req, res) => {
@@ -319,11 +361,20 @@ router.patch("/:id/iskelti", protect, async (req, res) => {
   }
 });
 
-router.patch("/:id/pirkti", async (req, res) => {
+router.post("/:id/stripe/checkout-session", async (req, res) => {
   try {
     const productId = parseProductId(req.params.id);
     if (!productId) {
       return res.status(400).json({ message: "Netinkamas kūrinio ID" });
+    }
+
+    const stripe = getStripeClient();
+    if (!stripe) {
+      return res
+        .status(500)
+        .json({
+          message: "Serverio konfigūracijoje trūksta STRIPE_SECRET_KEY",
+        });
     }
 
     const product = await ProductModel.findOne({ id: productId });
@@ -335,41 +386,207 @@ router.patch("/:id/pirkti", async (req, res) => {
     }
 
     const pirkejas = req.body?.pirkejas || {};
-    const shippingFeeRaw = Number(pirkejas.pristatymoKaina);
-    const pristatymoKaina =
-      Number.isFinite(shippingFeeRaw) && shippingFeeRaw >= 0
-        ? shippingFeeRaw
-        : 0;
-    const basePrice = Number(product.kaina) || 0;
-    const bendraSuma = basePrice + pristatymoKaina;
+    const vardas =
+      typeof pirkejas.vardas === "string" ? pirkejas.vardas.trim() : "";
+    const elPastas =
+      typeof pirkejas.elPastas === "string"
+        ? pirkejas.elPastas.trim().toLowerCase()
+        : "";
+    const telefonas =
+      typeof pirkejas.telefonas === "string" ? pirkejas.telefonas.trim() : "";
+    const adresas =
+      typeof pirkejas.adresas === "string" ? pirkejas.adresas.trim() : "";
+    const kurjeris =
+      typeof pirkejas.kurjeris === "string" && pirkejas.kurjeris.trim()
+        ? pirkejas.kurjeris.trim()
+        : "DPD kurjeris į namus";
+
+    if (!vardas || !elPastas || !telefonas || !adresas) {
+      return res
+        .status(400)
+        .json({ message: "Užpildykite visus gavėjo ir pristatymo laukus" });
+    }
+
+    const totals = calculateOrderTotals(product.kaina, kurjeris);
+    if (totals.bendraSuma <= 0) {
+      return res
+        .status(400)
+        .json({ message: "Netinkama kūrinio kaina mokėjimui" });
+    }
+
+    const transferGroup = `order_${product.id}_${Date.now()}`;
+    const frontendUrl = getFrontendUrl();
+
+    const lineItems = [];
+    if (totals.pardavejoSuma > 0) {
+      lineItems.push({
+        price_data: {
+          currency: "eur",
+          product_data: {
+            name: `${product.pavadinimas} (${product.autorius})`,
+            description: `Kūrinio kaina pardavėjui`,
+          },
+          unit_amount: Math.round(totals.pardavejoSuma * 100),
+        },
+        quantity: 1,
+      });
+    }
+    if (totals.pristatymoKaina > 0) {
+      lineItems.push({
+        price_data: {
+          currency: "eur",
+          product_data: {
+            name: `Pristatymas: ${kurjeris}`,
+          },
+          unit_amount: Math.round(totals.pristatymoKaina * 100),
+        },
+        quantity: 1,
+      });
+    }
+    if (totals.pirkejoApsaugosMokestis > 0) {
+      lineItems.push({
+        price_data: {
+          currency: "eur",
+          product_data: {
+            name: "Pirkėjo apsaugos mokestis",
+          },
+          unit_amount: Math.round(totals.pirkejoApsaugosMokestis * 100),
+        },
+        quantity: 1,
+      });
+    }
+
+    const session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      customer_email: elPastas,
+      line_items: lineItems,
+      payment_intent_data: {
+        transfer_group: transferGroup,
+        metadata: {
+          productId: String(product.id),
+          kurjeris,
+        },
+      },
+      metadata: {
+        productId: String(product.id),
+        pirkejoVardas: vardas,
+        elPastas,
+        telefonas,
+        adresas,
+        kurjeris,
+        pristatymoKaina: String(totals.pristatymoKaina),
+        pirkejoApsaugosMokestis: String(totals.pirkejoApsaugosMokestis),
+        pardavejoSuma: String(totals.pardavejoSuma),
+        bendraSuma: String(totals.bendraSuma),
+        transferGroup,
+      },
+      success_url: `${frontendUrl}/isigyti?productId=${product.id}&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${frontendUrl}/isigyti?productId=${product.id}&canceled=1`,
+    });
+
+    return res.json({
+      success: true,
+      url: session.url,
+      sessionId: session.id,
+    });
+  } catch (error) {
+    console.error("Stripe Checkout Session klaida:", error);
+    return res.status(500).json({
+      message: error?.message || "Nepavyko inicijuoti Stripe mokėjimo",
+    });
+  }
+});
+
+router.post("/:id/stripe/confirm-order", async (req, res) => {
+  try {
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ message: "Netinkamas kūrinio ID" });
+    }
+
+    const sessionId =
+      typeof req.body?.sessionId === "string" ? req.body.sessionId.trim() : "";
+    if (!sessionId) {
+      return res.status(400).json({ message: "Trūksta Stripe sesijos ID" });
+    }
+
+    const stripe = getStripeClient();
+    if (!stripe) {
+      return res
+        .status(500)
+        .json({
+          message: "Serverio konfigūracijoje trūksta STRIPE_SECRET_KEY",
+        });
+    }
+
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    if (session.payment_status !== "paid") {
+      return res.status(400).json({
+        message: "Mokėjimas dar nėra patvirtintas Stripe sistemoje",
+      });
+    }
+
+    if (String(session.metadata?.productId) !== String(productId)) {
+      return res
+        .status(400)
+        .json({ message: "Stripe sesija neatitinka pasirinkto kūrinio" });
+    }
+
+    const product = await ProductModel.findOne({ id: productId });
+    if (!product) {
+      return res.status(404).json({ message: "Kūrinys nerastas" });
+    }
+
+    if (
+      product.isParduotas &&
+      product.uzsakymas?.stripeSessionId === session.id
+    ) {
+      return res.json({ success: true, product });
+    }
+
+    if (product.isParduotas) {
+      return res.status(400).json({ message: "Šis kūrinys jau parduotas" });
+    }
+
+    const meta = session.metadata || {};
+    const kurjeris = meta.kurjeris || "DPD kurjeris į namus";
+    const totals = calculateOrderTotals(product.kaina, kurjeris);
+    const paymentIntentId =
+      typeof session.payment_intent === "string"
+        ? session.payment_intent
+        : session.payment_intent?.id || "";
 
     product.isParduotas = true;
     product.uzsakymas = {
-      pirkejoVardas:
-        typeof pirkejas.vardas === "string" ? pirkejas.vardas.trim() : "",
-      elPastas:
-        typeof pirkejas.elPastas === "string"
-          ? pirkejas.elPastas.trim().toLowerCase()
-          : "",
-      telefonas:
-        typeof pirkejas.telefonas === "string" ? pirkejas.telefonas.trim() : "",
-      adresas:
-        typeof pirkejas.adresas === "string" ? pirkejas.adresas.trim() : "",
-      kurjeris:
-        typeof pirkejas.kurjeris === "string" ? pirkejas.kurjeris.trim() : "",
-      pristatymoKaina,
-      bendraSuma,
+      pirkejoVardas: meta.pirkejoVardas || "",
+      elPastas: (meta.elPastas || session.customer_email || "").toLowerCase(),
+      telefonas: meta.telefonas || "",
+      adresas: meta.adresas || "",
+      kurjeris,
+      pristatymoKaina: Number(meta.pristatymoKaina) || totals.pristatymoKaina,
+      pirkejoApsaugosMokestis:
+        Number(meta.pirkejoApsaugosMokestis) || totals.pirkejoApsaugosMokestis,
+      pardavejoSuma: Number(meta.pardavejoSuma) || totals.pardavejoSuma,
+      bendraSuma:
+        Number(meta.bendraSuma) ||
+        roundMoney((session.amount_total || 0) / 100) ||
+        totals.bendraSuma,
       busena: "Laukiama išsiuntimo",
       sekimoKodas: "",
+      stripeSessionId: session.id,
+      stripePaymentIntentId: paymentIntentId,
+      stripeTransferGroup: meta.transferGroup || "",
+      stripeTransferId: "",
       data: new Date(),
     };
 
     await product.save();
     return res.json({ success: true, product });
-  } catch {
-    return res
-      .status(500)
-      .json({ message: "Serverio klaida atliekant pirkimą" });
+  } catch (error) {
+    console.error("Stripe užsakymo patvirtinimo klaida:", error);
+    return res.status(500).json({
+      message: error?.message || "Nepavyko patvirtinti užsakymo po apmokėjimo",
+    });
   }
 });
 
@@ -412,6 +629,103 @@ router.patch("/:id/issiusta", protect, async (req, res) => {
     return res
       .status(500)
       .json({ message: "Nepavyko atnaujinti siuntos būsenos" });
+  }
+});
+
+router.patch("/:id/patvirtinti-gavima", protect, async (req, res) => {
+  try {
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ message: "Netinkamas kūrinio ID" });
+    }
+
+    const product = await ProductModel.findOne({ id: productId });
+    const buyer = await UserModel.findById(req.userId).select("-password");
+
+    if (!product) {
+      return res.status(404).json({ message: "Kūrinys nerastas" });
+    }
+    if (!buyer) {
+      return res.status(404).json({ message: "Naudotojas nerastas" });
+    }
+    if (!product.isParduotas || !product.uzsakymas) {
+      return res.status(400).json({ message: "Šis kūrinys nėra užsakytas" });
+    }
+
+    const buyerEmail = (buyer.email || "").trim().toLowerCase();
+    const orderEmail = (product.uzsakymas.elPastas || "").trim().toLowerCase();
+    if (!buyerEmail || buyerEmail !== orderEmail) {
+      return res.status(403).json({
+        message: "Gavimą patvirtinti gali tik šį kūrinį įsigijęs pirkėjas",
+      });
+    }
+
+    if (product.uzsakymas.stripeTransferId) {
+      product.uzsakymas.busena = "Gauta (Išmokėta)";
+      await product.save();
+      return res.json({ success: true, product });
+    }
+
+    const seller = product.autoriusId
+      ? await UserModel.findById(product.autoriusId)
+      : await UserModel.findOne({ name: product.autorius });
+
+    if (!seller || !seller.stripeAccountId) {
+      return res.status(400).json({
+        message:
+          "Menininkas dar nėra prijungęs Stripe Connect paskyros išmokėjimams",
+      });
+    }
+
+    const stripe = getStripeClient();
+    if (!stripe) {
+      return res
+        .status(500)
+        .json({
+          message: "Serverio konfigūracijoje trūksta STRIPE_SECRET_KEY",
+        });
+    }
+
+    const payoutAmountEur = roundMoney(
+      product.uzsakymas.pardavejoSuma ?? product.kaina,
+    );
+    const amountCents = Math.round(payoutAmountEur * 100);
+
+    let transferId = "";
+    if (amountCents > 0) {
+      const transferParams = {
+        amount: amountCents,
+        currency: "eur",
+        destination: seller.stripeAccountId,
+        description: `Užsakymas #${product.id} (${product.pavadinimas})`,
+      };
+      if (product.uzsakymas.stripeTransferGroup) {
+        transferParams.transfer_group = product.uzsakymas.stripeTransferGroup;
+      }
+
+      const transfer = await stripe.transfers.create(transferParams);
+      transferId = transfer.id;
+    }
+
+    product.uzsakymas = {
+      ...(product.uzsakymas.toObject?.() || product.uzsakymas),
+      busena: "Gauta (Išmokėta)",
+      stripeTransferId: transferId,
+    };
+
+    await product.save();
+    return res.json({
+      success: true,
+      message: "Gavimas patvirtintas, lėšos pervestos menininkui per Stripe.",
+      transferId,
+      product,
+    });
+  } catch (error) {
+    console.error("Gavimo patvirtinimo / Stripe transfer klaida:", error);
+    return res.status(500).json({
+      message:
+        error?.message || "Nepavyko patvirtinti gavimo ir atlikti pervedimo",
+    });
   }
 });
 

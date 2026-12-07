@@ -45,6 +45,15 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    stripeAccountId: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    stripeOnboardingComplete: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
