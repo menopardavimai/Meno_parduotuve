@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import "./Isigyti.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -50,14 +50,19 @@ const getStoredUserEmail = () => {
 const Isigyti = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const redirectTimerRef = useRef(null);
 
   const [pirkimoSekme, setPirkimoSekme] = useState(false);
+  const [patvirtintasProduktas, setPatvirtintasProduktas] = useState(null);
   const [klaida, setKlaida] = useState("");
   const [loading, setLoading] = useState(false);
   const [pasirinktasKurjeris, setPasirinktasKurjeris] = useState(KURJERIAI[0]);
+  const [fetchedProduktas, setFetchedProduktas] = useState(null);
 
-  const { produktas, pagrindineFoto } = location.state || {};
+  const stateData = location.state || {};
+  const produktas = stateData.produktas || fetchedProduktas;
+  const pagrindineFoto = stateData.pagrindineFoto;
 
   const [pirkejas, setPirkejas] = useState(() => ({
     vardas: "",
@@ -74,17 +79,101 @@ const Isigyti = () => {
     };
   }, []);
 
+  useEffect(() => {
+    const urlProductId = searchParams.get("productId");
+    const sessionId = searchParams.get("session_id");
+    const canceled = searchParams.get("canceled");
+
+    if (canceled === "1") {
+      setKlaida("Mokėjimas atšauktas.");
+    }
+
+    if (!urlProductId) return;
+
+    let cancelled = false;
+
+    const handleStripeReturn = async () => {
+      try {
+        const listRes = await fetch(`${API_URL}/api/products`);
+        if (listRes.ok && !cancelled) {
+          const rawList = await listRes.json();
+          const arr = Array.isArray(rawList)
+            ? rawList
+            : Array.isArray(rawList?.products)
+              ? rawList.products
+              : [];
+          const found = arr.find(
+            (item) =>
+              String(item?.id) === String(urlProductId) ||
+              String(item?._id) === String(urlProductId),
+          );
+          if (found) {
+            setFetchedProduktas(found);
+          }
+        }
+
+        if (sessionId && !cancelled) {
+          setLoading(true);
+          const confirmRes = await fetch(
+            `${API_URL}/api/products/${urlProductId}/stripe/confirm-order`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ sessionId }),
+            },
+          );
+          const confirmData = await confirmRes.json().catch(() => ({}));
+          if (!cancelled) {
+            if (confirmRes.ok && confirmData.success) {
+              setPatvirtintasProduktas(confirmData.product || null);
+              setPirkimoSekme(true);
+              setSearchParams({}, { replace: true });
+              redirectTimerRef.current = setTimeout(() => {
+                navigate("/profilis");
+              }, 4000);
+            } else {
+              setKlaida(
+                confirmData.message ||
+                  "Nepavyko patvirtinti Stripe apmokėjimo.",
+              );
+            }
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error(err);
+          setKlaida("Serverio klaida tikrinant Stripe mokėjimą.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    handleStripeReturn();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, setSearchParams, navigate]);
+
   if (!produktas) {
     return (
       <div className="checkout-status">
         <h1>Įsigyti kūrinį</h1>
-        <p>Informacija apie kūrinį nerasta.</p>
+        <p>
+          {loading
+            ? "Tikrinamas Stripe mokėjimas..."
+            : klaida || "Informacija apie kūrinį nerasta."}
+        </p>
       </div>
     );
   }
 
-  const productId = produktas.id || produktas._id;
-  const basePrice = Number((Number(produktas.kaina) || 0).toFixed(2));
+  const activeProduktas = patvirtintasProduktas || produktas;
+  const productId = activeProduktas.id || activeProduktas._id;
+  const basePrice = Number((Number(activeProduktas.kaina) || 0).toFixed(2));
   const shippingPrice = Number(
     (Number(pasirinktasKurjeris.kaina) || 0).toFixed(2),
   );
@@ -96,7 +185,7 @@ const Isigyti = () => {
   );
   const galutineKaina = galutineKainaNum.toFixed(2);
   const previewSrc =
-    pagrindineFoto || produktas.nuotraukos?.[0] || FALLBACK_ARTWORK_IMG;
+    pagrindineFoto || activeProduktas.nuotraukos?.[0] || FALLBACK_ARTWORK_IMG;
 
   const handleOrderSubmit = async (e) => {
     e.preventDefault();
@@ -110,11 +199,10 @@ const Isigyti = () => {
     setLoading(true);
 
     try {
-      // TODO: Vėliau prieš užregistruojant užsakymą prijungti tikrą Stripe PaymentIntent mokėjimą.
       const response = await fetch(
-        `${API_URL}/api/products/${productId}/pirkti`,
+        `${API_URL}/api/products/${productId}/stripe/checkout-session`,
         {
-          method: "PATCH",
+          method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             pirkejas: {
@@ -123,10 +211,6 @@ const Isigyti = () => {
               telefonas: pirkejas.telefonas.trim(),
               adresas: pirkejas.adresas.trim(),
               kurjeris: pasirinktasKurjeris.pavadinimas,
-              pristatymoKaina: shippingPrice,
-              pirkejoApsaugosMokestis: buyerProtectionFee,
-              pardavejoSuma: basePrice,
-              bendraSuma: galutineKainaNum,
             },
           }),
         },
@@ -140,20 +224,18 @@ const Isigyti = () => {
         data = {};
       }
 
-      if (response.ok && data.success !== false) {
-        setPirkimoSekme(true);
-        redirectTimerRef.current = setTimeout(() => {
-          navigate("/");
-        }, 4000);
+      if (response.ok && data.url) {
+        window.location.href = data.url;
       } else {
         setKlaida(
-          data.message || "Nepavyko užregistruoti užsakymo. Bandykite vėliau.",
+          data.message ||
+            "Nepavyko sukurti Stripe mokėjimo sesijos. Bandykite vėliau.",
         );
+        setLoading(false);
       }
     } catch (error) {
       console.error(error);
       setKlaida("Serverio klaida. Bandykite vėliau.");
-    } finally {
       setLoading(false);
     }
   };
@@ -163,15 +245,15 @@ const Isigyti = () => {
       {pirkimoSekme && (
         <div className="order-success-overlay">
           <div className="order-success-card">
-            <h2>Užsakymas patvirtintas</h2>
+            <h2>Mokėjimas patvirtintas</h2>
             <p>
-              Kūrinys <strong>{produktas.pavadinimas}</strong> sėkmingai
-              užsakytas.
+              Kūrinys <strong>{activeProduktas.pavadinimas}</strong> sėkmingai
+              apmokėtas ir užsakytas.
             </p>
             <p className="sub-text">
-              Lėšos ({galutineKaina} €) sulaikytos sistemoje (simuliuotas Stripe
-              Connect escrow), kol patvirtinsite kūrinio gavimą. Autorius (
-              {produktas.autorius}) gavo užsakymo informaciją.
+              Lėšos sulaikytos Stripe sistemoje, kol patvirtinsite kūrinio
+              gavimą savo profilyje. Autorius ({activeProduktas.autorius}) gavo
+              užsakymo informaciją.
             </p>
           </div>
         </div>
@@ -188,7 +270,7 @@ const Isigyti = () => {
               <img
                 className="isigyti-product-photo"
                 src={previewSrc}
-                alt={produktas.pavadinimas || "Meno kūrinys"}
+                alt={activeProduktas.pavadinimas || "Meno kūrinys"}
                 onError={(e) => {
                   if (e.currentTarget.src !== FALLBACK_ARTWORK_IMG) {
                     e.currentTarget.src = FALLBACK_ARTWORK_IMG;
@@ -198,8 +280,10 @@ const Isigyti = () => {
             </div>
 
             <div className="isigyti-summary">
-              <h3>{produktas.pavadinimas}</h3>
-              <p className="summary-author">Autorius: {produktas.autorius}</p>
+              <h3>{activeProduktas.pavadinimas}</h3>
+              <p className="summary-author">
+                Autorius: {activeProduktas.autorius}
+              </p>
 
               <div className="summary-lines">
                 <div className="summary-line">
@@ -313,8 +397,8 @@ const Isigyti = () => {
 
               <button type="submit" className="checkout-btn" disabled={loading}>
                 {loading
-                  ? "Tvirtinamas užsakymas..."
-                  : `Patvirtinti užsakymą (${galutineKaina} €)`}
+                  ? "Nukreipiama į Stripe..."
+                  : `Mokėti per Stripe (${galutineKaina} €)`}
               </button>
             </form>
           </div>

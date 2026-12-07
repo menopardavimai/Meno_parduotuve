@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { MENO_ZANRAI } from "../constants/genres";
 import EditProductModal from "../components/EditProductModal";
 import "./Profilis.css";
@@ -62,6 +62,7 @@ const formatPromotedUntil = (until) => {
 
 const Profilis = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [user, setUser] = useState(null);
   const [name, setName] = useState("");
@@ -80,6 +81,52 @@ const Profilis = () => {
   const [zinute, setZinute] = useState({ tekstas: "", tipas: "" });
   const [loading, setLoading] = useState(false);
   const [promotingTarget, setPromotingTarget] = useState("");
+  const [stripeLoading, setStripeLoading] = useState(false);
+  const [confirmingReceiptId, setConfirmingReceiptId] = useState("");
+
+  const syncStripeStatus = useCallback(
+    async (userId, token, showNotice = false) => {
+      if (!userId || !token) return;
+      try {
+        const res = await fetch(
+          `${API_URL}/api/users/${userId}/stripe/status`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return;
+
+        setUser((prev) => {
+          if (!prev) return prev;
+          const nextUser = {
+            ...prev,
+            ...(data.user || {}),
+            stripeAccountId: data.stripeAccountId ?? prev.stripeAccountId ?? "",
+            stripeOnboardingComplete: Boolean(data.stripeOnboardingComplete),
+          };
+          localStorage.setItem("user", JSON.stringify(nextUser));
+          return nextUser;
+        });
+
+        if (showNotice) {
+          setZinute({
+            tekstas: data.stripeOnboardingComplete
+              ? "Stripe Connect išmokėjimų paskyra aktyvi!"
+              : data.stripeAccountId
+                ? `Stripe paskyra (${data.stripeAccountId}) sukurta. Užbaikite reikalaujamus duomenis Stripe puslapyje, jei dar nebaigta.`
+                : "Stripe Connect paskyra dar neprijungta.",
+            tipas: data.stripeOnboardingComplete ? "success" : "error",
+          });
+        }
+      } catch (err) {
+        console.error("Nepavyko patikrinti Stripe būsenos:", err);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     return () => {
@@ -120,6 +167,19 @@ const Profilis = () => {
     setAprasas(parsedUser.aprasymas || "");
     setPreviewUrl(parsedUser.profileImage || parsedUser.nuotrauka || "");
 
+    const userId = parsedUser.id || parsedUser._id;
+    const stripeParam = searchParams.get("stripe");
+
+    if (stripeParam === "return" || stripeParam === "refresh") {
+      syncStripeStatus(userId, token, true).finally(() => {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete("stripe");
+        setSearchParams(nextParams, { replace: true });
+      });
+    } else if (userId && parsedUser.stripeAccountId) {
+      syncStripeStatus(userId, token, false);
+    }
+
     const controller = new AbortController();
 
     const fetchProducts = async () => {
@@ -133,7 +193,6 @@ const Profilis = () => {
         if (controller.signal.aborted) return;
 
         const allProducts = extractProducts(rawProducts);
-        const userId = parsedUser.id || parsedUser._id;
         const userName = (parsedUser.vardas || parsedUser.name || "")
           .trim()
           .toLowerCase();
@@ -171,7 +230,55 @@ const Profilis = () => {
     fetchProducts();
 
     return () => controller.abort();
-  }, [navigate]);
+  }, [navigate, searchParams, setSearchParams, syncStripeStatus]);
+
+  const handleStripeConnect = async () => {
+    const token = localStorage.getItem("token");
+    const userId = user?.id || user?._id;
+    if (!token || !userId) {
+      navigate("/prisijungti");
+      return;
+    }
+
+    setStripeLoading(true);
+    setZinute({ tekstas: "", tipas: "" });
+
+    try {
+      const res = await fetch(`${API_URL}/api/users/${userId}/stripe/onboard`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) {
+        setZinute({
+          tekstas:
+            data.message ||
+            "Nepavyko sukurti Stripe Connect prijungimo nuorodos.",
+          tipas: "error",
+        });
+        return;
+      }
+
+      if (data.user) {
+        const updatedUser = { ...user, ...data.user };
+        localStorage.setItem("user", JSON.stringify(updatedUser));
+        setUser(updatedUser);
+      }
+
+      window.location.href = data.url;
+    } catch {
+      setZinute({
+        tekstas: "Serverio klaida jungiantis prie Stripe Connect.",
+        tipas: "error",
+      });
+    } finally {
+      setStripeLoading(false);
+    }
+  };
 
   const handleGenreToggle = (genre) => {
     setZanrai((prev) =>
@@ -498,12 +605,69 @@ const Profilis = () => {
     }
   };
 
+  const handleConfirmReceipt = async (productId) => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      navigate("/prisijungti");
+      return;
+    }
+
+    setConfirmingReceiptId(String(productId));
+    setZinute({ tekstas: "", tipas: "" });
+
+    try {
+      const res = await fetch(
+        `${API_URL}/api/products/${productId}/patvirtinti-gavima`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setZinute({
+          tekstas: data.message || "Nepavyko patvirtinti gavimo.",
+          tipas: "error",
+        });
+        return;
+      }
+
+      if (data.product) {
+        setPirktiDarbai((prev) =>
+          prev.map((item) =>
+            String(item.id || item._id) === String(productId)
+              ? data.product
+              : item,
+          ),
+        );
+      }
+
+      setZinute({
+        tekstas:
+          data.message ||
+          "Gavimas patvirtintas! Lėšos pervestos menininkui per Stripe.",
+        tipas: "success",
+      });
+    } catch {
+      setZinute({
+        tekstas: "Serverio klaida patvirtinant gavimą.",
+        tipas: "error",
+      });
+    } finally {
+      setConfirmingReceiptId("");
+    }
+  };
+
   if (!user) return null;
 
   const parduotiDarbai = manoDarbai.filter((d) => d.isParduotas);
   const avatarSrc = getImageUrl(previewUrl);
   const profilePromoted = isPromotedActive(user?.iskeltasIki);
   const profilePromotedLabel = formatPromotedUntil(user?.iskeltasIki);
+  const hasStripeAccount = Boolean(user?.stripeAccountId);
+  const stripeReady = Boolean(user?.stripeOnboardingComplete);
 
   return (
     <div className="profilis-page">
@@ -639,6 +803,41 @@ const Profilis = () => {
                 {loading ? "Saugoma..." : "Išsaugoti pakeitimus"}
               </button>
             </form>
+          </section>
+
+          <section className="profilis-card promo-box-card">
+            <h2>Išmokėjimai (Stripe Connect)</h2>
+            <p className="promo-box-desc">
+              Prijunkite Stripe paskyrą, kad galėtumėte gauti išmokas už
+              parduotus kūrinius, kai pirkėjas patvirtins jų gavimą.
+            </p>
+            <p className="promo-status-note">
+              Būsena:{" "}
+              <strong>
+                {stripeReady
+                  ? "Aktyvuota"
+                  : hasStripeAccount
+                    ? "Paskyra sukurta (laukiama patvirtinimo)"
+                    : "Neprijungta"}
+              </strong>
+              {hasStripeAccount && ` (${user.stripeAccountId})`}
+            </p>
+            <div className="promo-plans-row">
+              <button
+                type="button"
+                className="btn-promo-plan"
+                disabled={stripeLoading}
+                onClick={handleStripeConnect}
+              >
+                {stripeLoading
+                  ? "Nukreipiama į Stripe..."
+                  : hasStripeAccount && !stripeReady
+                    ? "Tęsti Stripe paskyros patvirtinimą"
+                    : hasStripeAccount
+                      ? "Atidaryti Stripe paskyros nustatymus"
+                      : "Prijungti Stripe išmokėjimus"}
+              </button>
+            </div>
           </section>
 
           <section className="profilis-card promo-box-card">
@@ -782,28 +981,29 @@ const Profilis = () => {
                               ` (Kodas: ${darbas.uzsakymas.sekimoKodas})`}
                           </p>
 
-                          {darbas.uzsakymas.busena !== "Išsiųsta" && (
-                            <div className="ship-form-row">
-                              <input
-                                type="text"
-                                placeholder="Siuntos sekimo kodas (nebūtina)"
-                                value={sekimoKodai[workId] || ""}
-                                onChange={(e) =>
-                                  setSekimoKodai((prev) => ({
-                                    ...prev,
-                                    [workId]: e.target.value,
-                                  }))
-                                }
-                              />
-                              <button
-                                type="button"
-                                className="btn-ship"
-                                onClick={() => handleMarkAsShipped(workId)}
-                              >
-                                Pažymėti kaip išsiųstą
-                              </button>
-                            </div>
-                          )}
+                          {darbas.uzsakymas.busena !== "Išsiųsta" &&
+                            darbas.uzsakymas.busena !== "Gauta (Išmokėta)" && (
+                              <div className="ship-form-row">
+                                <input
+                                  type="text"
+                                  placeholder="Siuntos sekimo kodas (nebūtina)"
+                                  value={sekimoKodai[workId] || ""}
+                                  onChange={(e) =>
+                                    setSekimoKodai((prev) => ({
+                                      ...prev,
+                                      [workId]: e.target.value,
+                                    }))
+                                  }
+                                />
+                                <button
+                                  type="button"
+                                  className="btn-ship"
+                                  onClick={() => handleMarkAsShipped(workId)}
+                                >
+                                  Pažymėti kaip išsiųstą
+                                </button>
+                              </div>
+                            )}
                         </div>
                       )}
 
@@ -850,6 +1050,9 @@ const Profilis = () => {
               const workId = darbas.id || darbas._id;
               const workImg =
                 getImageUrl(darbas.nuotraukos?.[0]) || FALLBACK_ARTWORK_IMG;
+              const isConfirmed =
+                darbas.uzsakymas?.busena === "Gauta (Išmokėta)";
+              const isConfirming = confirmingReceiptId === String(workId);
 
               return (
                 <div
@@ -880,6 +1083,20 @@ const Profilis = () => {
                       {darbas.uzsakymas?.sekimoKodas &&
                         ` • Sekimo kodas: ${darbas.uzsakymas.sekimoKodas}`}
                     </p>
+                    {!isConfirmed && workId && (
+                      <div className="my-work-actions">
+                        <button
+                          type="button"
+                          className="btn-ship"
+                          disabled={isConfirming}
+                          onClick={() => handleConfirmReceipt(workId)}
+                        >
+                          {isConfirming
+                            ? "Tvirtinama..."
+                            : "Patvirtinti gavimą"}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
