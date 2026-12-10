@@ -11,17 +11,17 @@ import userRoutes from "./routes/userRoutes.js";
 import UserModel from "./models/UserModel.js";
 import shippingRoutes from "./routes/shippingRoutes.js";
 dotenv.config();
-app.use("/api/shipping", shippingRoutes);
+
 fs.mkdirSync("uploads", { recursive: true });
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 const JWT_SECRET = process.env.JWT_SECRET || "super_slaptas";
-app.use("/api/shipping", shippingRoutes);
 
 app.use(cors());
 app.use(express.json());
 app.use("/uploads", express.static("uploads"));
+app.use("/api/shipping", shippingRoutes);
 
 if (!process.env.MONGO_DATABASE) {
   console.error("Klaida: nenustatytas MONGO_DATABASE aplinkos kintamasis.");
