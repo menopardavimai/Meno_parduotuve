@@ -1,6 +1,6 @@
 import { useState } from "react";
 import "./Login.css";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
@@ -36,6 +36,7 @@ const Login = ({ setUser, onLoginSuccess }) => {
       if (response.ok && data.success) {
         localStorage.setItem("token", data.token);
         localStorage.setItem("user", JSON.stringify(data.user));
+        window.dispatchEvent(new Event("authChange"));
 
         if (setUser) setUser(data.user);
         if (onLoginSuccess) onLoginSuccess(data.user);
@@ -86,6 +87,18 @@ const Login = ({ setUser, onLoginSuccess }) => {
               required
               placeholder="••••••••"
             />
+            <div style={{ textAlign: "right", marginTop: "6px" }}>
+              <Link
+                to="/atstatyti-slaptazodi"
+                style={{
+                  fontSize: "0.86rem",
+                  color: "var(--text-secondary)",
+                  textDecoration: "underline",
+                }}
+              >
+                Pamiršote slaptažodį?
+              </Link>
+            </div>
           </div>
           <div className="login-btn-zone">
             <button
