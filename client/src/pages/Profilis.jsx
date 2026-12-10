@@ -68,6 +68,9 @@ const Profilis = () => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [telefonas, setTelefonas] = useState("");
+  const [siuntejoMiestas, setSiuntejoMiestas] = useState("");
+  const [siuntejoAdresas, setSiuntejoAdresas] = useState("");
+  const [siuntejoPastoKodas, setSiuntejoPastoKodas] = useState("");
   const [zanrai, setZanrai] = useState([]);
   const [aprasymas, setAprasas] = useState("");
   const [profileImageFile, setProfileImageFile] = useState(null);
@@ -82,6 +85,7 @@ const Profilis = () => {
   const [loading, setLoading] = useState(false);
   const [promotingTarget, setPromotingTarget] = useState("");
   const [stripeLoading, setStripeLoading] = useState(false);
+  const [generatingLabelId, setGeneratingLabelId] = useState("");
   const [confirmingReceiptId, setConfirmingReceiptId] = useState("");
 
   const syncStripeStatus = useCallback(
@@ -163,6 +167,9 @@ const Profilis = () => {
     setName(parsedUser.vardas || parsedUser.name || "");
     setEmail(parsedUser.email || "");
     setTelefonas(parsedUser.telefonas || "");
+    setSiuntejoMiestas(parsedUser.siuntejoMiestas || "");
+    setSiuntejoAdresas(parsedUser.siuntejoAdresas || "");
+    setSiuntejoPastoKodas(parsedUser.siuntejoPastoKodas || "");
     setZanrai(Array.isArray(parsedUser.zanrai) ? parsedUser.zanrai : []);
     setAprasas(parsedUser.aprasymas || "");
     setPreviewUrl(parsedUser.profileImage || parsedUser.nuotrauka || "");
@@ -335,6 +342,9 @@ const Profilis = () => {
       formData.append("name", name.trim());
       formData.append("email", email.trim());
       formData.append("telefonas", telefonas.trim());
+      formData.append("siuntejoMiestas", siuntejoMiestas.trim());
+      formData.append("siuntejoAdresas", siuntejoAdresas.trim());
+      formData.append("siuntejoPastoKodas", siuntejoPastoKodas.trim());
       formData.append("aprasymas", aprasymas.trim());
       formData.append("zanrai", JSON.stringify(zanrai));
 
@@ -371,6 +381,9 @@ const Profilis = () => {
         setUser(updatedUser);
         setName(updatedUser.vardas || "");
         setEmail(updatedUser.email || "");
+        setSiuntejoMiestas(updatedUser.siuntejoMiestas || "");
+        setSiuntejoAdresas(updatedUser.siuntejoAdresas || "");
+        setSiuntejoPastoKodas(updatedUser.siuntejoPastoKodas || "");
         setProfileImageFile(null);
         setPreviewUrl(updatedUser.profileImage || updatedUser.nuotrauka || "");
         window.dispatchEvent(new Event("authChange"));
@@ -549,6 +562,82 @@ const Profilis = () => {
         tekstas: "Serverio klaida šalinant kūrinį.",
         tipas: "error",
       });
+    }
+  };
+
+  const handleGenerateLabel = async (productId) => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      navigate("/prisijungti");
+      return;
+    }
+
+    setGeneratingLabelId(String(productId));
+    setZinute({ tekstas: "", tipas: "" });
+
+    try {
+      const res = await fetch(`${API_URL}/api/shipping/label/${productId}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setZinute({
+          tekstas: data.message || "Nepavyko sugeneruoti siuntos lipduko.",
+          tipas: "error",
+        });
+        return;
+      }
+
+      if (data.product) {
+        setManoDarbai((prev) =>
+          prev.map((item) =>
+            String(item.id || item._id) === String(productId)
+              ? data.product
+              : item,
+          ),
+        );
+      }
+
+      setZinute({
+        tekstas: data.message || "Siuntos lipdukas sėkmingai sugeneruotas!",
+        tipas: "success",
+      });
+    } catch {
+      setZinute({
+        tekstas: "Serverio klaida generuojant siuntos lipduką.",
+        tipas: "error",
+      });
+    } finally {
+      setGeneratingLabelId("");
+    }
+  };
+
+  const handleOpenLabelPreview = async (productId, labelUrl) => {
+    if (labelUrl && labelUrl.startsWith("http")) {
+      window.open(labelUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    const token = localStorage.getItem("token");
+    if (!token) return;
+
+    try {
+      const res = await fetch(
+        `${API_URL}/api/shipping/label/${productId}/preview`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+      if (!res.ok) return;
+      const html = await res.text();
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const blobUrl = URL.createObjectURL(blob);
+      window.open(blobUrl, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      console.error("Nepavyko atidaryti lipduko:", err);
     }
   };
 
@@ -753,6 +842,41 @@ const Profilis = () => {
                   placeholder="+370 600 00000"
                   value={telefonas}
                   onChange={(e) => setTelefonas(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="prof-city">Siuntėjo miestas (kurjeriams)</label>
+                <input
+                  id="prof-city"
+                  type="text"
+                  placeholder="Kaunas"
+                  value={siuntejoMiestas}
+                  onChange={(e) => setSiuntejoMiestas(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="prof-address">
+                  Siuntėjo gatvė, namo / buto nr.
+                </label>
+                <input
+                  id="prof-address"
+                  type="text"
+                  placeholder="Laisvės al. 15-4"
+                  value={siuntejoAdresas}
+                  onChange={(e) => setSiuntejoAdresas(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="prof-postal">Siuntėjo pašto kodas</label>
+                <input
+                  id="prof-postal"
+                  type="text"
+                  placeholder="44238"
+                  value={siuntejoPastoKodas}
+                  onChange={(e) => setSiuntejoPastoKodas(e.target.value)}
                 />
               </div>
 
@@ -981,12 +1105,44 @@ const Profilis = () => {
                               ` (Kodas: ${darbas.uzsakymas.sekimoKodas})`}
                           </p>
 
+                          {darbas.uzsakymas.busena !== "Gauta (Išmokėta)" && (
+                            <div className="ship-form-row">
+                              <button
+                                type="button"
+                                className="btn-ship"
+                                disabled={generatingLabelId === String(workId)}
+                                onClick={() => handleGenerateLabel(workId)}
+                              >
+                                {generatingLabelId === String(workId)
+                                  ? "Generuojamas lipdukas..."
+                                  : darbas.uzsakymas.lipdukoUrl
+                                    ? "Atnaujinti siuntos lipduką"
+                                    : "Sugeneruoti siuntos lipduką (Swotzy)"}
+                              </button>
+
+                              {darbas.uzsakymas.lipdukoUrl && (
+                                <button
+                                  type="button"
+                                  className="btn-edit-work"
+                                  onClick={() =>
+                                    handleOpenLabelPreview(
+                                      workId,
+                                      darbas.uzsakymas.lipdukoUrl,
+                                    )
+                                  }
+                                >
+                                  Atidaryti / spausdinti lipduką
+                                </button>
+                              )}
+                            </div>
+                          )}
+
                           {darbas.uzsakymas.busena !== "Išsiųsta" &&
                             darbas.uzsakymas.busena !== "Gauta (Išmokėta)" && (
                               <div className="ship-form-row">
                                 <input
                                   type="text"
-                                  placeholder="Siuntos sekimo kodas (nebūtina)"
+                                  placeholder="Arba įveskite sekimo kodą ranka"
                                   value={sekimoKodai[workId] || ""}
                                   onChange={(e) =>
                                     setSekimoKodai((prev) => ({

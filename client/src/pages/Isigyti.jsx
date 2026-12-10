@@ -11,28 +11,46 @@ const BUYER_PROTECTION_FIXED = 0.7;
 
 const KURJERIAI = Object.freeze([
   {
+    id: "omniva",
+    pavadinimas: "Omniva paštomatas",
+    aprasymas: "Atsiėmimas pasirinktame Omniva paštomate (1–2 d. d.)",
+    kaina: 2.99,
+    isParcelshop: true,
+  },
+  {
+    id: "dpd_pickup",
+    pavadinimas: "DPD Pickup paštomatas",
+    aprasymas: "Atsiėmimas DPD Pickup paštomate (1–2 d. d.)",
+    kaina: 2.99,
+    isParcelshop: true,
+  },
+  {
+    id: "lpexpress_pickup",
+    pavadinimas: "LP Express / Unisend paštomatas",
+    aprasymas: "Atsiėmimas LP Express paštomate (1–2 d. d.)",
+    kaina: 2.89,
+    isParcelshop: true,
+  },
+  {
     id: "dpd",
     pavadinimas: "DPD kurjeris į namus",
     aprasymas: "Saugus pristatymas tiesiai į rankas (1–2 d. d.)",
     kaina: 4.5,
-  },
-  {
-    id: "omniva",
-    pavadinimas: "Omniva paštomatas",
-    aprasymas: "Tinka mažesnio formato kūriniams (1–2 d. d.)",
-    kaina: 2.99,
+    isParcelshop: false,
   },
   {
     id: "venipak",
     pavadinimas: "Venipak kurjeris (trapūs siuntiniai)",
     aprasymas: "Speciali priežiūra trapiems meno kūriniams",
     kaina: 5.5,
+    isParcelshop: false,
   },
   {
     id: "lpexpress",
     pavadinimas: "LP Express kurjeris",
     aprasymas: "Pristatymas visoje Lietuvoje (1–3 d. d.)",
     kaina: 3.99,
+    isParcelshop: false,
   },
 ]);
 
@@ -60,6 +78,11 @@ const Isigyti = () => {
   const [pasirinktasKurjeris, setPasirinktasKurjeris] = useState(KURJERIAI[0]);
   const [fetchedProduktas, setFetchedProduktas] = useState(null);
 
+  const [pastomatai, setPastomatai] = useState([]);
+  const [pastomatoPaieska, setPastomatoPaieska] = useState("");
+  const [pasirinktasPastomatasId, setPasirinktasPastomatasId] = useState("");
+  const [kraunamiPastomatai, setKraunamiPastomatai] = useState(false);
+
   const stateData = location.state || {};
   const produktas = stateData.produktas || fetchedProduktas;
   const pagrindineFoto = stateData.pagrindineFoto;
@@ -78,6 +101,57 @@ const Isigyti = () => {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!pasirinktasKurjeris.isParcelshop) {
+      setPastomatai([]);
+      setPasirinktasPastomatasId("");
+      return;
+    }
+
+    const controller = new AbortController();
+    const fetchParcelshops = async () => {
+      setKraunamiPastomatai(true);
+      try {
+        const params = new URLSearchParams({
+          carrier: pasirinktasKurjeris.id,
+        });
+        if (pastomatoPaieska.trim()) {
+          params.set("city", pastomatoPaieska.trim());
+        }
+        const res = await fetch(
+          `${API_URL}/api/shipping/parcelshops?${params.toString()}`,
+          { signal: controller.signal },
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!controller.signal.aborted && Array.isArray(data.parcelshops)) {
+          setPastomatai(data.parcelshops);
+          if (data.parcelshops.length > 0) {
+            const first = data.parcelshops[0];
+            setPasirinktasPastomatasId(first.id);
+            setPirkejas((prev) => ({
+              ...prev,
+              adresas: `${first.name} (${first.address})`,
+            }));
+          } else {
+            setPasirinktasPastomatasId("");
+          }
+        }
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          console.error("Klaida gaunant paštomatus:", err);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setKraunamiPastomatai(false);
+        }
+      }
+    };
+
+    fetchParcelshops();
+    return () => controller.abort();
+  }, [pasirinktasKurjeris, pastomatoPaieska]);
 
   useEffect(() => {
     const urlProductId = searchParams.get("productId");
@@ -187,6 +261,10 @@ const Isigyti = () => {
   const previewSrc =
     pagrindineFoto || activeProduktas.nuotraukos?.[0] || FALLBACK_ARTWORK_IMG;
 
+  const selectedLockerObj = pastomatai.find(
+    (p) => String(p.id) === String(pasirinktasPastomatasId),
+  );
+
   const handleOrderSubmit = async (e) => {
     e.preventDefault();
     setKlaida("");
@@ -196,9 +274,18 @@ const Isigyti = () => {
       return;
     }
 
+    if (pasirinktasKurjeris.isParcelshop && !selectedLockerObj) {
+      setKlaida("Pasirinkite paštomatą iš sąrašo.");
+      return;
+    }
+
     setLoading(true);
 
     try {
+      const finalAddress = pasirinktasKurjeris.isParcelshop
+        ? `${selectedLockerObj.name} (${selectedLockerObj.address})`
+        : pirkejas.adresas.trim();
+
       const response = await fetch(
         `${API_URL}/api/products/${productId}/stripe/checkout-session`,
         {
@@ -209,8 +296,11 @@ const Isigyti = () => {
               vardas: pirkejas.vardas.trim(),
               elPastas: pirkejas.elPastas.trim(),
               telefonas: pirkejas.telefonas.trim(),
-              adresas: pirkejas.adresas.trim(),
+              adresas: finalAddress,
               kurjeris: pasirinktasKurjeris.pavadinimas,
+              kurjerioKodas: pasirinktasKurjeris.id,
+              pastomatoId: selectedLockerObj?.id || "",
+              pastomatoPavadinimas: selectedLockerObj?.name || "",
             },
           }),
         },
@@ -323,7 +413,12 @@ const Isigyti = () => {
                       type="radio"
                       name="kurjeris"
                       checked={pasirinktasKurjeris.id === k.id}
-                      onChange={() => setPasirinktasKurjeris(k)}
+                      onChange={() => {
+                        setPasirinktasKurjeris(k);
+                        if (!k.isParcelshop) {
+                          setPirkejas((prev) => ({ ...prev, adresas: "" }));
+                        }
+                      }}
                     />
                     <div className="courier-details">
                       <span className="courier-name">{k.pavadinimas}</span>
@@ -335,6 +430,51 @@ const Isigyti = () => {
                   </label>
                 ))}
               </div>
+
+              {pasirinktasKurjeris.isParcelshop && (
+                <div className="form-group">
+                  <label htmlFor="pastomatas-search">
+                    Pasirinkite paštomatą *
+                  </label>
+                  <input
+                    id="pastomatas-search"
+                    type="text"
+                    placeholder="Filtruoti pagal miestą (pvz., Vilnius, Kaunas)..."
+                    value={pastomatoPaieska}
+                    onChange={(e) => setPastomatoPaieska(e.target.value)}
+                    style={{ marginBottom: "8px" }}
+                  />
+                  <select
+                    value={pasirinktasPastomatasId}
+                    onChange={(e) => {
+                      const chosenId = e.target.value;
+                      setPasirinktasPastomatasId(chosenId);
+                      const found = pastomatai.find(
+                        (item) => String(item.id) === String(chosenId),
+                      );
+                      if (found) {
+                        setPirkejas((prev) => ({
+                          ...prev,
+                          adresas: `${found.name} (${found.address})`,
+                        }));
+                      }
+                    }}
+                    required
+                  >
+                    {kraunamiPastomatai ? (
+                      <option value="">Kraunami paštomatai...</option>
+                    ) : pastomatai.length === 0 ? (
+                      <option value="">Paštomatų pagal paiešką nerasta</option>
+                    ) : (
+                      pastomatai.map((shop) => (
+                        <option key={shop.id} value={shop.id}>
+                          {shop.city} — {shop.name} ({shop.address})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              )}
 
               <h3>2. Gavėjo duomenys</h3>
               <div className="form-group">
@@ -379,21 +519,21 @@ const Isigyti = () => {
                 />
               </div>
 
-              <div className="form-group">
-                <label htmlFor="adresas">
-                  Pristatymo adresas arba paštomatas *
-                </label>
-                <input
-                  type="text"
-                  id="adresas"
-                  placeholder="Vilniaus g. 10-2, Vilnius"
-                  required
-                  value={pirkejas.adresas}
-                  onChange={(e) =>
-                    setPirkejas({ ...pirkejas, adresas: e.target.value })
-                  }
-                />
-              </div>
+              {!pasirinktasKurjeris.isParcelshop && (
+                <div className="form-group">
+                  <label htmlFor="adresas">Pristatymo adresas *</label>
+                  <input
+                    type="text"
+                    id="adresas"
+                    placeholder="Vilniaus g. 10-2, Vilnius"
+                    required
+                    value={pirkejas.adresas}
+                    onChange={(e) =>
+                      setPirkejas({ ...pirkejas, adresas: e.target.value })
+                    }
+                  />
+                </div>
+              )}
 
               <button type="submit" className="checkout-btn" disabled={loading}>
                 {loading

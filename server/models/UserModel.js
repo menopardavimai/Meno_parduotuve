@@ -28,6 +28,21 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
+    siuntejoMiestas: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    siuntejoAdresas: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    siuntejoPastoKodas: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     zanrai: {
       type: [String],
       default: [],

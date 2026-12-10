@@ -24,8 +24,10 @@ const BUYER_PROTECTION_PERCENT = 0.05;
 const BUYER_PROTECTION_FIXED = 0.7;
 
 const KURJERIU_KAINOS = {
-  "DPD kurjeris į namus": 4.5,
   "Omniva paštomatas": 2.99,
+  "DPD Pickup paštomatas": 2.99,
+  "LP Express / Unisend paštomatas": 2.89,
+  "DPD kurjeris į namus": 4.5,
   "Venipak kurjeris (trapūs siuntiniai)": 5.5,
   "LP Express kurjeris": 3.99,
 };
@@ -370,11 +372,9 @@ router.post("/:id/stripe/checkout-session", async (req, res) => {
 
     const stripe = getStripeClient();
     if (!stripe) {
-      return res
-        .status(500)
-        .json({
-          message: "Serverio konfigūracijoje trūksta STRIPE_SECRET_KEY",
-        });
+      return res.status(500).json({
+        message: "Serverio konfigūracijoje trūksta STRIPE_SECRET_KEY",
+      });
     }
 
     const product = await ProductModel.findOne({ id: productId });
@@ -399,7 +399,19 @@ router.post("/:id/stripe/checkout-session", async (req, res) => {
     const kurjeris =
       typeof pirkejas.kurjeris === "string" && pirkejas.kurjeris.trim()
         ? pirkejas.kurjeris.trim()
-        : "DPD kurjeris į namus";
+        : "Omniva paštomatas";
+    const kurjerioKodas =
+      typeof pirkejas.kurjerioKodas === "string"
+        ? pirkejas.kurjerioKodas.trim()
+        : "omniva";
+    const pastomatoId =
+      typeof pirkejas.pastomatoId === "string"
+        ? pirkejas.pastomatoId.trim()
+        : "";
+    const pastomatoPavadinimas =
+      typeof pirkejas.pastomatoPavadinimas === "string"
+        ? pirkejas.pastomatoPavadinimas.trim()
+        : "";
 
     if (!vardas || !elPastas || !telefonas || !adresas) {
       return res
@@ -424,7 +436,7 @@ router.post("/:id/stripe/checkout-session", async (req, res) => {
           currency: "eur",
           product_data: {
             name: `${product.pavadinimas} (${product.autorius})`,
-            description: `Kūrinio kaina pardavėjui`,
+            description: "Kūrinio kaina pardavėjui",
           },
           unit_amount: Math.round(totals.pardavejoSuma * 100),
         },
@@ -474,6 +486,9 @@ router.post("/:id/stripe/checkout-session", async (req, res) => {
         telefonas,
         adresas,
         kurjeris,
+        kurjerioKodas,
+        pastomatoId,
+        pastomatoPavadinimas,
         pristatymoKaina: String(totals.pristatymoKaina),
         pirkejoApsaugosMokestis: String(totals.pirkejoApsaugosMokestis),
         pardavejoSuma: String(totals.pardavejoSuma),
@@ -512,11 +527,9 @@ router.post("/:id/stripe/confirm-order", async (req, res) => {
 
     const stripe = getStripeClient();
     if (!stripe) {
-      return res
-        .status(500)
-        .json({
-          message: "Serverio konfigūracijoje trūksta STRIPE_SECRET_KEY",
-        });
+      return res.status(500).json({
+        message: "Serverio konfigūracijoje trūksta STRIPE_SECRET_KEY",
+      });
     }
 
     const session = await stripe.checkout.sessions.retrieve(sessionId);
@@ -549,7 +562,7 @@ router.post("/:id/stripe/confirm-order", async (req, res) => {
     }
 
     const meta = session.metadata || {};
-    const kurjeris = meta.kurjeris || "DPD kurjeris į namus";
+    const kurjeris = meta.kurjeris || "Omniva paštomatas";
     const totals = calculateOrderTotals(product.kaina, kurjeris);
     const paymentIntentId =
       typeof session.payment_intent === "string"
@@ -563,6 +576,9 @@ router.post("/:id/stripe/confirm-order", async (req, res) => {
       telefonas: meta.telefonas || "",
       adresas: meta.adresas || "",
       kurjeris,
+      kurjerioKodas: meta.kurjerioKodas || "",
+      pastomatoId: meta.pastomatoId || "",
+      pastomatoPavadinimas: meta.pastomatoPavadinimas || "",
       pristatymoKaina: Number(meta.pristatymoKaina) || totals.pristatymoKaina,
       pirkejoApsaugosMokestis:
         Number(meta.pirkejoApsaugosMokestis) || totals.pirkejoApsaugosMokestis,
@@ -573,6 +589,8 @@ router.post("/:id/stripe/confirm-order", async (req, res) => {
         totals.bendraSuma,
       busena: "Laukiama išsiuntimo",
       sekimoKodas: "",
+      swotzyShipmentId: "",
+      lipdukoUrl: "",
       stripeSessionId: session.id,
       stripePaymentIntentId: paymentIntentId,
       stripeTransferGroup: meta.transferGroup || "",
@@ -679,11 +697,9 @@ router.patch("/:id/patvirtinti-gavima", protect, async (req, res) => {
 
     const stripe = getStripeClient();
     if (!stripe) {
-      return res
-        .status(500)
-        .json({
-          message: "Serverio konfigūracijoje trūksta STRIPE_SECRET_KEY",
-        });
+      return res.status(500).json({
+        message: "Serverio konfigūracijoje trūksta STRIPE_SECRET_KEY",
+      });
     }
 
     const payoutAmountEur = roundMoney(

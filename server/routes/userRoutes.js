@@ -37,6 +37,9 @@ const serializeUser = (user) => ({
   email: user.email,
   profileImage: user.profileImage,
   telefonas: user.telefonas || "",
+  siuntejoMiestas: user.siuntejoMiestas || "",
+  siuntejoAdresas: user.siuntejoAdresas || "",
+  siuntejoPastoKodas: user.siuntejoPastoKodas || "",
   zanrai: user.zanrai || [],
   aprasymas: user.aprasymas || "",
   iskeltasIki: user.iskeltasIki || null,
@@ -355,6 +358,27 @@ router.put("/:id", protect, uploadProfileImage, async (req, res) => {
     if (req.body?.telefonas !== undefined) {
       user.telefonas =
         typeof req.body.telefonas === "string" ? req.body.telefonas.trim() : "";
+    }
+
+    if (req.body?.siuntejoMiestas !== undefined) {
+      user.siuntejoMiestas =
+        typeof req.body.siuntejoMiestas === "string"
+          ? req.body.siuntejoMiestas.trim()
+          : "";
+    }
+
+    if (req.body?.siuntejoAdresas !== undefined) {
+      user.siuntejoAdresas =
+        typeof req.body.siuntejoAdresas === "string"
+          ? req.body.siuntejoAdresas.trim()
+          : "";
+    }
+
+    if (req.body?.siuntejoPastoKodas !== undefined) {
+      user.siuntejoPastoKodas =
+        typeof req.body.siuntejoPastoKodas === "string"
+          ? req.body.siuntejoPastoKodas.trim()
+          : "";
     }
 
     if (req.body?.aprasymas !== undefined) {
