@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { MENO_ZANRAI } from "../constants/genres";
+import { isNativeMobileApp } from "../utils/mobileCamera";
 import EditProductModal from "../components/EditProductModal";
 import UzsakymoPokalbisModal from "../components/UzsakymoPokalbisModal";
 import "./Profilis.css";
@@ -858,6 +859,7 @@ const Profilis = ({ setUser: setAppUser }) => {
 
   if (!user) return null;
 
+  const isNativeApp = isNativeMobileApp();
   const parduotiDarbai = manoDarbai.filter((d) => d.isParduotas);
   const avatarSrc = getImageUrl(previewUrl);
   const profilePromoted = isPromotedActive(user?.iskeltasIki);
@@ -1071,35 +1073,39 @@ const Profilis = ({ setUser: setAppUser }) => {
             </div>
           </section>
 
-          <section className="profilis-card promo-box-card">
-            <h2>Iškelti profilį</h2>
-            <p className="promo-box-desc">
-              Jūsų profilis bus rodomas aukščiau kūrėjų sąraše pagrindiniame
-              puslapyje.
-            </p>
-            {profilePromoted && (
-              <p className="promo-status-note">
-                Aktyvuota iki: <strong>{profilePromotedLabel}</strong>
+          {!isNativeApp && (
+            <section className="profilis-card promo-box-card">
+              <h2>Iškelti profilį</h2>
+              <p className="promo-box-desc">
+                Jūsų profilis bus rodomas aukščiau kūrėjų sąraše pagrindiniame
+                puslapyje.
               </p>
-            )}
-            <div className="promo-plans-row">
-              {PROFILE_PLANS.map((plan) => {
-                const targetKey = `profile-${plan.days}`;
-                const isBusy = promotingTarget === targetKey;
-                return (
-                  <button
-                    key={plan.days}
-                    type="button"
-                    className="btn-promo-plan"
-                    disabled={Boolean(promotingTarget)}
-                    onClick={() => handlePromoteProfile(plan.days, plan.price)}
-                  >
-                    {isBusy ? "Aktyvuojama..." : `Iškelti ${plan.label}`}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+              {profilePromoted && (
+                <p className="promo-status-note">
+                  Aktyvuota iki: <strong>{profilePromotedLabel}</strong>
+                </p>
+              )}
+              <div className="promo-plans-row">
+                {PROFILE_PLANS.map((plan) => {
+                  const targetKey = `profile-${plan.days}`;
+                  const isBusy = promotingTarget === targetKey;
+                  return (
+                    <button
+                      key={plan.days}
+                      type="button"
+                      className="btn-promo-plan"
+                      disabled={Boolean(promotingTarget)}
+                      onClick={() =>
+                        handlePromoteProfile(plan.days, plan.price)
+                      }
+                    >
+                      {isBusy ? "Aktyvuojama..." : `Iškelti ${plan.label}`}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </div>
 
         <section className="profilis-card">
@@ -1169,7 +1175,7 @@ const Profilis = ({ setUser: setAppUser }) => {
                         {darbas.kategorija} • <strong>{darbas.kaina} €</strong>
                       </p>
 
-                      {!darbas.isParduotas && workId && (
+                      {!isNativeApp && !darbas.isParduotas && workId && (
                         <div className="work-promo-bar">
                           {PRODUCT_PLANS.map((plan) => {
                             const targetKey = `product-${workId}-${plan.days}`;

@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { MENO_ZANRAI } from "../constants/genres";
+import {
+  isNativeMobileApp,
+  captureOrPickArtworkPhoto,
+} from "../utils/mobileCamera";
 import "./AddProduct.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -34,6 +38,7 @@ const AddProduct = ({ user }) => {
 
   const handleFileChange = (e) => {
     const selectedFiles = Array.from(e.target.files || []);
+    if (selectedFiles.length === 0) return;
 
     if (selectedFiles.length > MAX_FILES) {
       setKlaida(`Galite įkelti ne daugiau nei ${MAX_FILES} nuotraukas.`);
@@ -64,6 +69,43 @@ const AddProduct = ({ user }) => {
     setKlaida("");
     setNuotraukos(selectedFiles);
     setVirselioIndeksas(0);
+  };
+
+  const handleMobileCameraPick = async () => {
+    if (nuotraukos.length >= MAX_FILES) {
+      setKlaida(`Galite įkelti ne daugiau nei ${MAX_FILES} nuotraukas.`);
+      return;
+    }
+
+    try {
+      setKlaida("");
+      const file = await captureOrPickArtworkPhoto();
+      if (!file) return;
+
+      if (file.size > MAX_FILE_SIZE_BYTES) {
+        setKlaida("Kiekviena nuotrauka negali būti didesnė nei 8 MB.");
+        return;
+      }
+
+      setNuotraukos((prev) => [...prev, file].slice(0, MAX_FILES));
+    } catch {
+      setKlaida(
+        "Nepavyko pasiekti kameros arba galerijos. Patikrinkite programėlės leidimus telefono nustatymuose.",
+      );
+    }
+  };
+
+  const handleRemovePhoto = (indexToRemove) => {
+    setNuotraukos((prev) => {
+      const updated = prev.filter((_, idx) => idx !== indexToRemove);
+      setVirselioIndeksas((prevCover) => {
+        if (updated.length === 0) return 0;
+        if (prevCover === indexToRemove) return 0;
+        if (prevCover > indexToRemove) return prevCover - 1;
+        return prevCover;
+      });
+      return updated;
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -231,7 +273,22 @@ const AddProduct = ({ user }) => {
           </div>
 
           <div className="form-group">
-            <label htmlFor="prod-images">Nuotraukos (iki 3 vnt.) *</label>
+            <label htmlFor="prod-images">
+              Nuotraukos (iki {MAX_FILES} vnt.) *
+            </label>
+
+            {isNativeMobileApp() && nuotraukos.length < MAX_FILES && (
+              <button
+                type="button"
+                className="btn-submit-upload"
+                style={{ marginBottom: "10px", width: "100%" }}
+                onClick={handleMobileCameraPick}
+              >
+                Fotografuoti arba rinktis iš galerijos ({nuotraukos.length}/
+                {MAX_FILES})
+              </button>
+            )}
+
             <input
               id="prod-images"
               type="file"
@@ -239,8 +296,9 @@ const AddProduct = ({ user }) => {
               multiple
               onChange={handleFileChange}
               className="file-upload-input"
-              required
+              required={nuotraukos.length === 0}
             />
+
             {nuotraukos.length > 0 && (
               <>
                 <p className="files-selected-info">
@@ -248,12 +306,37 @@ const AddProduct = ({ user }) => {
                 </p>
                 <div className="add-product-previews">
                   {previewUrls.map((url, idx) => (
-                    <img
+                    <div
                       key={`${url}-${idx}`}
-                      src={url}
-                      alt={`Peržiūra ${idx + 1}`}
-                      className="add-product-preview-thumb"
-                    />
+                      style={{ position: "relative", display: "inline-block" }}
+                    >
+                      <img
+                        src={url}
+                        alt={`Peržiūra ${idx + 1}`}
+                        className="add-product-preview-thumb"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Pašalinti nuotrauką ${idx + 1}`}
+                        onClick={() => handleRemovePhoto(idx)}
+                        style={{
+                          position: "absolute",
+                          top: "4px",
+                          right: "4px",
+                          width: "24px",
+                          height: "24px",
+                          borderRadius: "50%",
+                          border: "none",
+                          background: "rgba(17, 24, 39, 0.85)",
+                          color: "#fff",
+                          fontSize: "13px",
+                          cursor: "pointer",
+                          lineHeight: "1",
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </div>
                   ))}
                 </div>
               </>

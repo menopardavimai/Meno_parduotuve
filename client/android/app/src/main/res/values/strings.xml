@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Meno Galerija</string>
+    <string name="title_activity_main">Meno Galerija</string>
+    <string name="package_name">lt.menogalerija.app</string>
+    <string name="custom_url_scheme">lt.menogalerija.app</string>
+</resources>

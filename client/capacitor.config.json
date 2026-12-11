@@ -1,0 +1,8 @@
+{
+  "appId": "lt.menogalerija.app",
+  "appName": "Meno Galerija",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

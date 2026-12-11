@@ -54,14 +54,14 @@ const KURJERIAI = Object.freeze([
   },
 ]);
 
-const getStoredUserEmail = () => {
+const getStoredUser = () => {
   try {
     const raw = localStorage.getItem("user");
-    if (!raw) return "";
+    if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return typeof parsed?.email === "string" ? parsed.email.trim() : "";
+    return parsed && typeof parsed === "object" ? parsed : null;
   } catch {
-    return "";
+    return null;
   }
 };
 
@@ -71,6 +71,7 @@ const Isigyti = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const redirectTimerRef = useRef(null);
 
+  const [storedUser] = useState(() => getStoredUser());
   const [pirkimoSekme, setPirkimoSekme] = useState(false);
   const [patvirtintasProduktas, setPatvirtintasProduktas] = useState(null);
   const [klaida, setKlaida] = useState("");
@@ -88,9 +89,9 @@ const Isigyti = () => {
   const pagrindineFoto = stateData.pagrindineFoto;
 
   const [pirkejas, setPirkejas] = useState(() => ({
-    vardas: "",
-    elPastas: getStoredUserEmail(),
-    telefonas: "",
+    vardas: (storedUser?.vardas || storedUser?.name || "").trim(),
+    elPastas: (storedUser?.email || "").trim(),
+    telefonas: (storedUser?.telefonas || "").trim(),
     adresas: "",
   }));
 
@@ -203,8 +204,8 @@ const Isigyti = () => {
               setPirkimoSekme(true);
               setSearchParams({}, { replace: true });
               redirectTimerRef.current = setTimeout(() => {
-                navigate("/profilis");
-              }, 4000);
+                navigate(getStoredUser() ? "/profilis" : "/prisijungti");
+              }, 4500);
             } else {
               setKlaida(
                 confirmData.message ||
@@ -341,9 +342,9 @@ const Isigyti = () => {
               apmokėtas ir užsakytas.
             </p>
             <p className="sub-text">
-              Lėšos sulaikytos Stripe sistemoje, kol patvirtinsite kūrinio
-              gavimą savo profilyje. Autorius ({activeProduktas.autorius}) gavo
-              užsakymo informaciją.
+              {storedUser
+                ? `Lėšos sulaikytos Stripe sistemoje, kol patvirtinsite kūrinio gavimą savo profilyje. Autorius (${activeProduktas.autorius}) gavo užsakymo informaciją.`
+                : `Lėšos sulaikytos Stripe sistemoje, kol patvirtinsite kūrinio gavimą. Norėdami matyti siuntos sekimą, susirašinėti su autoriumi (${activeProduktas.autorius}) ir patvirtinti gavimą, prisijunkite arba užsiregistruokite su tuo pačiu el. paštu, kurį nurodėte pirkdami.`}
             </p>
           </div>
         </div>
@@ -503,6 +504,25 @@ const Isigyti = () => {
                     setPirkejas({ ...pirkejas, elPastas: e.target.value })
                   }
                 />
+                <small
+                  style={{
+                    display: "block",
+                    marginTop: "6px",
+                    color: "var(--text-secondary, #4b5563)",
+                    fontSize: "0.84rem",
+                    lineHeight: "1.4",
+                  }}
+                >
+                  {storedUser?.email ? (
+                    <>
+                      Užsakymas bus susietas su jūsų paskyra (
+                      <strong>{storedUser.email}</strong>), kurioje matysite
+                      siuntos eigą ir susirašinėjimą su autoriumi.
+                    </>
+                  ) : (
+                    "Šiuo el. paštu susiesime jūsų užsakymą – vėliau užsiregistravę ar prisijungę su juo, savo profilyje matysite siuntos eigą, sekimo kodą ir susirašinėjimą."
+                  )}
+                </small>
               </div>
 
               <div className="form-group">
