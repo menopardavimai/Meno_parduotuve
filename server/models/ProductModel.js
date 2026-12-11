@@ -1,5 +1,16 @@
 import mongoose from "mongoose";
 
+const messageSchema = new mongoose.Schema(
+  {
+    siuntejoId: { type: String, default: "" },
+    siuntejoVardas: { type: String, trim: true, default: "Sistema" },
+    tipas: { type: String, enum: ["user", "system"], default: "user" },
+    tekstas: { type: String, required: true, trim: true },
+    data: { type: Date, default: Date.now },
+  },
+  { _id: true },
+);
+
 const orderSchema = new mongoose.Schema(
   {
     pirkejoVardas: { type: String, trim: true, default: "" },
@@ -16,12 +27,19 @@ const orderSchema = new mongoose.Schema(
     bendraSuma: { type: Number, min: 0, default: 0 },
     busena: { type: String, trim: true, default: "Laukiama išsiuntimo" },
     sekimoKodas: { type: String, trim: true, default: "" },
+    issiuntimoData: { type: Date, default: null },
+    gavimoData: { type: Date, default: null },
+    gincasAktyvus: { type: Boolean, default: false },
+    gincoPriezastis: { type: String, trim: true, default: "" },
+    gincoData: { type: Date, default: null },
+    automatiskaiIsmoketa: { type: Boolean, default: false },
     swotzyShipmentId: { type: String, trim: true, default: "" },
     lipdukoUrl: { type: String, trim: true, default: "" },
     stripeSessionId: { type: String, trim: true, default: "" },
     stripePaymentIntentId: { type: String, trim: true, default: "" },
     stripeTransferGroup: { type: String, trim: true, default: "" },
     stripeTransferId: { type: String, trim: true, default: "" },
+    zinutes: { type: [messageSchema], default: [] },
     data: { type: Date },
   },
   { _id: false },

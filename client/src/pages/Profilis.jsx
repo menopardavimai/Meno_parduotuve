@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { MENO_ZANRAI } from "../constants/genres";
 import EditProductModal from "../components/EditProductModal";
+import UzsakymoPokalbisModal from "../components/UzsakymoPokalbisModal";
 import "./Profilis.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -60,7 +61,23 @@ const formatPromotedUntil = (until) => {
   });
 };
 
-const Profilis = () => {
+const formatShortDate = (value) => {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("lt-LT", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
+const isOrderCompleted = (busena) =>
+  busena === "Gauta (Išmokėta)" || busena === "Gauta (Automatiškai išmokėta)";
+
+const Profilis = ({ setUser: setAppUser }) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -79,6 +96,7 @@ const Profilis = () => {
   const [manoDarbai, setManoDarbai] = useState([]);
   const [pirktiDarbai, setPirktiDarbai] = useState([]);
   const [redaguojamasDarbas, setRedaguojamasDarbas] = useState(null);
+  const [aktyvusPokalbisDarbas, setAktyvusPokalbisDarbas] = useState(null);
 
   const [sekimoKodai, setSekimoKodai] = useState({});
   const [zinute, setZinute] = useState({ tekstas: "", tipas: "" });
@@ -87,6 +105,10 @@ const Profilis = () => {
   const [stripeLoading, setStripeLoading] = useState(false);
   const [generatingLabelId, setGeneratingLabelId] = useState("");
   const [confirmingReceiptId, setConfirmingReceiptId] = useState("");
+
+  const [disputeOpenId, setDisputeOpenId] = useState("");
+  const [disputeReason, setDisputeReason] = useState("");
+  const [submittingDispute, setSubmittingDispute] = useState(false);
 
   const syncStripeStatus = useCallback(
     async (userId, token, showNotice = false) => {
@@ -112,6 +134,7 @@ const Profilis = () => {
             stripeOnboardingComplete: Boolean(data.stripeOnboardingComplete),
           };
           localStorage.setItem("user", JSON.stringify(nextUser));
+          if (setAppUser) setAppUser(nextUser);
           return nextUser;
         });
 
@@ -129,7 +152,7 @@ const Profilis = () => {
         console.error("Nepavyko patikrinti Stripe būsenos:", err);
       }
     },
-    [],
+    [setAppUser],
   );
 
   useEffect(() => {
@@ -239,6 +262,22 @@ const Profilis = () => {
     return () => controller.abort();
   }, [navigate, searchParams, setSearchParams, syncStripeStatus]);
 
+  const handleOrderProductUpdated = useCallback((atnaujintas) => {
+    if (!atnaujintas) return;
+    const updatedId = atnaujintas.id || atnaujintas._id;
+    setAktyvusPokalbisDarbas(atnaujintas);
+    setManoDarbai((prev) =>
+      prev.map((item) =>
+        String(item.id || item._id) === String(updatedId) ? atnaujintas : item,
+      ),
+    );
+    setPirktiDarbai((prev) =>
+      prev.map((item) =>
+        String(item.id || item._id) === String(updatedId) ? atnaujintas : item,
+      ),
+    );
+  }, []);
+
   const handleStripeConnect = async () => {
     const token = localStorage.getItem("token");
     const userId = user?.id || user?._id;
@@ -274,6 +313,7 @@ const Profilis = () => {
         const updatedUser = { ...user, ...data.user };
         localStorage.setItem("user", JSON.stringify(updatedUser));
         setUser(updatedUser);
+        if (setAppUser) setAppUser(updatedUser);
       }
 
       window.location.href = data.url;
@@ -379,6 +419,7 @@ const Profilis = () => {
         };
         localStorage.setItem("user", JSON.stringify(updatedUser));
         setUser(updatedUser);
+        if (setAppUser) setAppUser(updatedUser);
         setName(updatedUser.vardas || "");
         setEmail(updatedUser.email || "");
         setSiuntejoMiestas(updatedUser.siuntejoMiestas || "");
@@ -451,6 +492,7 @@ const Profilis = () => {
       };
       localStorage.setItem("user", JSON.stringify(updatedUser));
       setUser(updatedUser);
+      if (setAppUser) setAppUser(updatedUser);
       setZinute({
         tekstas:
           data.message ||
@@ -749,6 +791,71 @@ const Profilis = () => {
     }
   };
 
+  const handleOpenDispute = async (productId) => {
+    const reason = disputeReason.trim();
+    if (!reason) {
+      setZinute({
+        tekstas: "Įrašykite problemos ar ginčo priežastį.",
+        tipas: "error",
+      });
+      return;
+    }
+
+    const token = localStorage.getItem("token");
+    if (!token) {
+      navigate("/prisijungti");
+      return;
+    }
+
+    setSubmittingDispute(true);
+    setZinute({ tekstas: "", tipas: "" });
+
+    try {
+      const res = await fetch(`${API_URL}/api/products/${productId}/gincas`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ priezastis: reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setZinute({
+          tekstas: data.message || "Nepavyko užregistruoti ginčo.",
+          tipas: "error",
+        });
+        return;
+      }
+
+      if (data.product) {
+        setPirktiDarbai((prev) =>
+          prev.map((item) =>
+            String(item.id || item._id) === String(productId)
+              ? data.product
+              : item,
+          ),
+        );
+      }
+
+      setDisputeOpenId("");
+      setDisputeReason("");
+      setZinute({
+        tekstas:
+          data.message ||
+          "Ginčas užregistruotas. Lėšų išmokėjimas laikinai sustabdytas.",
+        tipas: "success",
+      });
+    } catch {
+      setZinute({
+        tekstas: "Serverio klaida registruojant ginčą.",
+        tipas: "error",
+      });
+    } finally {
+      setSubmittingDispute(false);
+    }
+  };
+
   if (!user) return null;
 
   const parduotiDarbai = manoDarbai.filter((d) => d.isParduotas);
@@ -1018,6 +1125,12 @@ const Profilis = () => {
                 const workPromotedUntil = formatPromotedUntil(
                   darbas.iskeltasIki,
                 );
+                const orderCompleted = isOrderCompleted(
+                  darbas.uzsakymas?.busena,
+                );
+                const messagesCount = Array.isArray(darbas.uzsakymas?.zinutes)
+                  ? darbas.uzsakymas.zinutes.length
+                  : 0;
 
                 return (
                   <div
@@ -1105,7 +1218,48 @@ const Profilis = () => {
                               ` (Kodas: ${darbas.uzsakymas.sekimoKodas})`}
                           </p>
 
-                          {darbas.uzsakymas.busena !== "Gauta (Išmokėta)" && (
+                          {darbas.uzsakymas.issiuntimoData && (
+                            <p>
+                              <strong>Išsiųsta:</strong>{" "}
+                              {formatShortDate(darbas.uzsakymas.issiuntimoData)}
+                            </p>
+                          )}
+
+                          {darbas.uzsakymas.gavimoData && (
+                            <p>
+                              <strong>Gauta:</strong>{" "}
+                              {formatShortDate(darbas.uzsakymas.gavimoData)}
+                            </p>
+                          )}
+
+                          {darbas.uzsakymas.gincasAktyvus && (
+                            <p
+                              style={{
+                                color: "#b91c1c",
+                                backgroundColor: "#fef2f2",
+                                border: "1px solid #fecaca",
+                                padding: "8px 10px",
+                                borderRadius: "6px",
+                                marginTop: "6px",
+                              }}
+                            >
+                              <strong>Aktyvus ginčas:</strong>{" "}
+                              {darbas.uzsakymas.gincoPriezastis} (išmokėjimas
+                              sustabdytas)
+                            </p>
+                          )}
+
+                          <div className="ship-form-row">
+                            <button
+                              type="button"
+                              className="btn-edit-work"
+                              onClick={() => setAktyvusPokalbisDarbas(darbas)}
+                            >
+                              Siuntos eiga ir susirašinėjimas ({messagesCount})
+                            </button>
+                          </div>
+
+                          {!orderCompleted && (
                             <div className="ship-form-row">
                               <button
                                 type="button"
@@ -1138,7 +1292,7 @@ const Profilis = () => {
                           )}
 
                           {darbas.uzsakymas.busena !== "Išsiųsta" &&
-                            darbas.uzsakymas.busena !== "Gauta (Išmokėta)" && (
+                            !orderCompleted && (
                               <div className="ship-form-row">
                                 <input
                                   type="text"
@@ -1206,9 +1360,11 @@ const Profilis = () => {
               const workId = darbas.id || darbas._id;
               const workImg =
                 getImageUrl(darbas.nuotraukos?.[0]) || FALLBACK_ARTWORK_IMG;
-              const isConfirmed =
-                darbas.uzsakymas?.busena === "Gauta (Išmokėta)";
+              const isConfirmed = isOrderCompleted(darbas.uzsakymas?.busena);
               const isConfirming = confirmingReceiptId === String(workId);
+              const messagesCount = Array.isArray(darbas.uzsakymas?.zinutes)
+                ? darbas.uzsakymas.zinutes.length
+                : 0;
 
               return (
                 <div
@@ -1239,17 +1395,102 @@ const Profilis = () => {
                       {darbas.uzsakymas?.sekimoKodas &&
                         ` • Sekimo kodas: ${darbas.uzsakymas.sekimoKodas}`}
                     </p>
-                    {!isConfirmed && workId && (
-                      <div className="my-work-actions">
+                    {darbas.uzsakymas?.issiuntimoData && (
+                      <p className="my-work-meta">
+                        Išsiųsta:{" "}
+                        <strong>
+                          {formatShortDate(darbas.uzsakymas.issiuntimoData)}
+                        </strong>
+                      </p>
+                    )}
+                    {darbas.uzsakymas?.gavimoData && (
+                      <p className="my-work-meta">
+                        Gauta:{" "}
+                        <strong>
+                          {formatShortDate(darbas.uzsakymas.gavimoData)}
+                        </strong>
+                      </p>
+                    )}
+
+                    {darbas.uzsakymas?.gincasAktyvus && (
+                      <p
+                        style={{
+                          color: "#b91c1c",
+                          fontSize: "0.9rem",
+                          marginTop: "6px",
+                        }}
+                      >
+                        <strong>Ginčas aktyvus:</strong>{" "}
+                        {darbas.uzsakymas.gincoPriezastis}
+                      </p>
+                    )}
+
+                    <div className="my-work-actions">
+                      <button
+                        type="button"
+                        className="btn-edit-work"
+                        onClick={() => setAktyvusPokalbisDarbas(darbas)}
+                      >
+                        Siuntos eiga ir susirašinėjimas ({messagesCount})
+                      </button>
+
+                      {!isConfirmed && workId && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-ship"
+                            disabled={isConfirming}
+                            onClick={() => handleConfirmReceipt(workId)}
+                          >
+                            {isConfirming
+                              ? "Tvirtinama..."
+                              : "Patvirtinti gavimą"}
+                          </button>
+
+                          {!darbas.uzsakymas?.gincasAktyvus && (
+                            <button
+                              type="button"
+                              className="btn-delete-work"
+                              onClick={() => {
+                                setDisputeOpenId(
+                                  disputeOpenId === String(workId)
+                                    ? ""
+                                    : String(workId),
+                                );
+                                setDisputeReason("");
+                              }}
+                            >
+                              Pranešti apie problemą (Ginčas)
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    {disputeOpenId === String(workId) && (
+                      <div
+                        style={{
+                          marginTop: "10px",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "8px",
+                        }}
+                      >
+                        <textarea
+                          rows="3"
+                          placeholder="Aprašykite problemą (pvz., kūrinys pažeistas siuntimo metu, neatitinka aprašymo)..."
+                          value={disputeReason}
+                          onChange={(e) => setDisputeReason(e.target.value)}
+                        />
                         <button
                           type="button"
-                          className="btn-ship"
-                          disabled={isConfirming}
-                          onClick={() => handleConfirmReceipt(workId)}
+                          className="btn-delete-work"
+                          disabled={submittingDispute}
+                          onClick={() => handleOpenDispute(workId)}
                         >
-                          {isConfirming
-                            ? "Tvirtinama..."
-                            : "Patvirtinti gavimą"}
+                          {submittingDispute
+                            ? "Siunčiama..."
+                            : "Sustabdyti išmokėjimą ir pateikti ginčą"}
                         </button>
                       </div>
                     )}
@@ -1279,6 +1520,15 @@ const Profilis = () => {
           });
         }}
       />
+
+      {aktyvusPokalbisDarbas && (
+        <UzsakymoPokalbisModal
+          product={aktyvusPokalbisDarbas}
+          currentUser={user}
+          onClose={() => setAktyvusPokalbisDarbas(null)}
+          onProductUpdated={handleOrderProductUpdated}
+        />
+      )}
     </div>
   );
 };

@@ -516,4 +516,24 @@ router.get("/label/:productId/preview", protect, async (req, res) => {
   }
 });
 
+const existingMessages = Array.isArray(order.zinutes) ? order.zinutes : [];
+const now = new Date();
+existingMessages.push({
+  siuntejoId: "",
+  siuntejoVardas: "Sistema",
+  tipas: "system",
+  tekstas: `Siunta išsiųsta (${order.kurjeris || "Kurjeris"})! Sekimo kodas: ${trackingNumber}.`,
+  data: now,
+});
+
+product.uzsakymas = {
+  ...order,
+  sekimoKodas: trackingNumber,
+  swotzyShipmentId: order.swotzyShipmentId || `sw_test_${Date.now()}`,
+  lipdukoUrl: previewEndpoint,
+  busena: "Išsiųsta",
+  issiuntimoData: order.issiuntimoData || now,
+  zinutes: existingMessages,
+};
+
 export default router;

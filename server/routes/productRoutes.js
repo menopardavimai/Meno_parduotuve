@@ -5,6 +5,11 @@ import ProductModel from "../models/ProductModel.js";
 import UserModel from "../models/UserModel.js";
 import { protect } from "../middleware/authMiddleware.js";
 import { uploadBufferToCloudinary } from "../utils/cloudinary.js";
+import {
+  sendNewOrderArtistEmail,
+  sendOrderShippedBuyerEmail,
+  sendDisputeOpenedEmail,
+} from "../utils/mailer.js";
 
 const router = express.Router();
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
@@ -85,6 +90,18 @@ const isOwner = (product, user) => {
   );
 };
 
+const isBuyerOfOrder = (product, user) => {
+  if (!product?.uzsakymas || !user?.email) return false;
+  const buyerEmail = String(user.email).trim().toLowerCase();
+  const orderEmail = String(product.uzsakymas.elPastas || "")
+    .trim()
+    .toLowerCase();
+  return Boolean(buyerEmail && orderEmail && buyerEmail === orderEmail);
+};
+
+const canAccessOrderChat = (product, user) =>
+  isOwner(product, user) || isBuyerOfOrder(product, user);
+
 const applyCoverIndex = (urls, coverIndexRaw) => {
   const list = [...urls];
   const idx = Number(coverIndexRaw);
@@ -119,6 +136,85 @@ router.get("/", async (req, res) => {
     return res.json(produktai);
   } catch {
     return res.status(500).json({ message: "Nepavyko gauti produktų" });
+  }
+});
+
+// Gauti konkretų užsakymą ir jo susirašinėjimą (pirkėjui arba pardavėjui)
+router.get("/:id/uzsakymas", protect, async (req, res) => {
+  try {
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ message: "Netinkamas kūrinio ID" });
+    }
+
+    const product = await ProductModel.findOne({ id: productId });
+    const user = await UserModel.findById(req.userId).select("-password");
+
+    if (!product || !user) {
+      return res.status(404).json({ message: "Užsakymas nerastas" });
+    }
+    if (!canAccessOrderChat(product, user)) {
+      return res
+        .status(403)
+        .json({ message: "Neturite prieigos prie šio užsakymo" });
+    }
+
+    return res.json({ success: true, product });
+  } catch {
+    return res
+      .status(500)
+      .json({ message: "Nepavyko užkrauti užsakymo duomenų" });
+  }
+});
+
+// Siųsti žinutę užsakymo susirašinėjime
+router.post("/:id/zinutes", protect, async (req, res) => {
+  try {
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ message: "Netinkamas kūrinio ID" });
+    }
+
+    const tekstas =
+      typeof req.body?.tekstas === "string" ? req.body.tekstas.trim() : "";
+    if (!tekstas) {
+      return res.status(400).json({ message: "Įrašykite žinutės tekstą" });
+    }
+
+    const product = await ProductModel.findOne({ id: productId });
+    const user = await UserModel.findById(req.userId).select("-password");
+
+    if (!product || !user) {
+      return res.status(404).json({ message: "Užsakymas nerastas" });
+    }
+    if (!product.isParduotas || !product.uzsakymas) {
+      return res.status(400).json({ message: "Šis kūrinys dar neužsakytas" });
+    }
+    if (!canAccessOrderChat(product, user)) {
+      return res
+        .status(403)
+        .json({ message: "Negalite rašyti šiame užsakyme" });
+    }
+
+    const esamosZinutes = Array.isArray(product.uzsakymas.zinutes)
+      ? product.uzsakymas.zinutes
+      : [];
+
+    esamosZinutes.push({
+      siuntejoId: String(user._id),
+      siuntejoVardas: user.name,
+      tipas: "user",
+      tekstas,
+      data: new Date(),
+    });
+
+    product.uzsakymas.zinutes = esamosZinutes;
+    await product.save();
+
+    return res.json({ success: true, product });
+  } catch (error) {
+    console.error("Žinutės siuntimo klaida:", error);
+    return res.status(500).json({ message: "Nepavyko išsiųsti žinutės" });
   }
 });
 
@@ -568,6 +664,7 @@ router.post("/:id/stripe/confirm-order", async (req, res) => {
       typeof session.payment_intent === "string"
         ? session.payment_intent
         : session.payment_intent?.id || "";
+    const now = new Date();
 
     product.isParduotas = true;
     product.uzsakymas = {
@@ -589,16 +686,47 @@ router.post("/:id/stripe/confirm-order", async (req, res) => {
         totals.bendraSuma,
       busena: "Laukiama išsiuntimo",
       sekimoKodas: "",
+      issiuntimoData: null,
+      gavimoData: null,
+      gincasAktyvus: false,
+      gincoPriezastis: "",
+      gincoData: null,
+      automatiskaiIsmoketa: false,
       swotzyShipmentId: "",
       lipdukoUrl: "",
       stripeSessionId: session.id,
       stripePaymentIntentId: paymentIntentId,
       stripeTransferGroup: meta.transferGroup || "",
       stripeTransferId: "",
-      data: new Date(),
+      zinutes: [
+        {
+          siuntejoId: "",
+          siuntejoVardas: "Sistema",
+          tipas: "system",
+          tekstas: `Užsakymas sėkmingai apmokėtas (${kurjeris}). Laukiama, kol menininkas supakuos ir išsiųs kūrinį.`,
+          data: now,
+        },
+      ],
+      data: now,
     };
 
     await product.save();
+
+    const artist = product.autoriusId
+      ? await UserModel.findById(product.autoriusId)
+      : await UserModel.findOne({ name: product.autorius });
+
+    if (artist?.email) {
+      sendNewOrderArtistEmail(artist.email, {
+        artistName: artist.name,
+        artworkTitle: product.pavadinimas,
+        orderId: product.id,
+        payoutAmount: product.uzsakymas.pardavejoSuma,
+        buyerName: product.uzsakymas.pirkejoVardas,
+        courier: product.uzsakymas.kurjeris,
+      });
+    }
+
     return res.json({ success: true, product });
   } catch (error) {
     console.error("Stripe užsakymo patvirtinimo klaida:", error);
@@ -632,21 +760,142 @@ router.patch("/:id/issiusta", protect, async (req, res) => {
       typeof req.body?.sekimoKodas === "string"
         ? req.body.sekimoKodas.trim()
         : "";
+    const currentOrder = product.uzsakymas
+      ? product.uzsakymas.toObject?.() || product.uzsakymas
+      : {};
+    const existingMessages = Array.isArray(currentOrder.zinutes)
+      ? currentOrder.zinutes
+      : [];
+    const now = new Date();
+
+    existingMessages.push({
+      siuntejoId: "",
+      siuntejoVardas: "Sistema",
+      tipas: "system",
+      tekstas: `Siunta išsiųsta! Kurjeris: ${currentOrder.kurjeris || "Kurjeris"}${
+        sekimoKodas ? ` • Sekimo kodas: ${sekimoKodas}` : ""
+      }.`,
+      data: now,
+    });
 
     product.uzsakymas = {
-      ...(product.uzsakymas
-        ? product.uzsakymas.toObject?.() || product.uzsakymas
-        : {}),
+      ...currentOrder,
       busena: "Išsiųsta",
       sekimoKodas,
+      issiuntimoData: currentOrder.issiuntimoData || now,
+      zinutes: existingMessages,
     };
 
     await product.save();
+
+    if (product.uzsakymas.elPastas) {
+      sendOrderShippedBuyerEmail(product.uzsakymas.elPastas, {
+        buyerName: product.uzsakymas.pirkejoVardas,
+        artworkTitle: product.pavadinimas,
+        trackingCode: sekimoKodas,
+        courier: product.uzsakymas.kurjeris,
+      });
+    }
+
     return res.json({ success: true, product });
   } catch {
     return res
       .status(500)
       .json({ message: "Nepavyko atnaujinti siuntos būsenos" });
+  }
+});
+
+router.patch("/:id/gincas", protect, async (req, res) => {
+  try {
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ message: "Netinkamas kūrinio ID" });
+    }
+
+    const priezastis =
+      typeof req.body?.priezastis === "string"
+        ? req.body.priezastis.trim()
+        : "";
+    if (!priezastis) {
+      return res
+        .status(400)
+        .json({ message: "Nurodykite ginčo / problemos priežastį" });
+    }
+
+    const product = await ProductModel.findOne({ id: productId });
+    const buyer = await UserModel.findById(req.userId).select("-password");
+
+    if (!product || !buyer) {
+      return res.status(404).json({ message: "Užsakymas nerastas" });
+    }
+
+    if (!isBuyerOfOrder(product, buyer)) {
+      return res.status(403).json({
+        message: "Atidaryti ginčą gali tik šį kūrinį įsigijęs pirkėjas",
+      });
+    }
+
+    if (product.uzsakymas?.stripeTransferId) {
+      return res.status(400).json({
+        message: "Lėšos už šį užsakymą jau išmokėtos menininkui",
+      });
+    }
+
+    const currentOrder = product.uzsakymas.toObject?.() || product.uzsakymas;
+    const existingMessages = Array.isArray(currentOrder.zinutes)
+      ? currentOrder.zinutes
+      : [];
+    const now = new Date();
+
+    existingMessages.push({
+      siuntejoId: "",
+      siuntejoVardas: "Sistema",
+      tipas: "system",
+      tekstas: `Pirkėjas atidarė ginčą („${priezastis}“). Lėšų pervedimas menininkui sustabdytas.`,
+      data: now,
+    });
+
+    product.uzsakymas = {
+      ...currentOrder,
+      gincasAktyvus: true,
+      gincoPriezastis: priezastis,
+      gincoData: now,
+      busena: "Ginčas (Lėšos sustabdytos)",
+      zinutes: existingMessages,
+    };
+
+    await product.save();
+
+    const seller = product.autoriusId
+      ? await UserModel.findById(product.autoriusId)
+      : await UserModel.findOne({ name: product.autorius });
+
+    if (seller?.email) {
+      sendDisputeOpenedEmail(seller.email, {
+        artworkTitle: product.pavadinimas,
+        orderId: product.id,
+        reason: priezastis,
+      });
+    }
+    if (process.env.ADMIN_EMAIL) {
+      sendDisputeOpenedEmail(process.env.ADMIN_EMAIL, {
+        artworkTitle: product.pavadinimas,
+        orderId: product.id,
+        reason: priezastis,
+      });
+    }
+
+    return res.json({
+      success: true,
+      message:
+        "Ginčas užregistruotas. Lėšų pervedimas menininkui laikinai sustabdytas.",
+      product,
+    });
+  } catch (error) {
+    console.error("Ginčo atidarymo klaida:", error);
+    return res
+      .status(500)
+      .json({ message: "Serverio klaida registruojant ginčą" });
   }
 });
 
@@ -670,9 +919,7 @@ router.patch("/:id/patvirtinti-gavima", protect, async (req, res) => {
       return res.status(400).json({ message: "Šis kūrinys nėra užsakytas" });
     }
 
-    const buyerEmail = (buyer.email || "").trim().toLowerCase();
-    const orderEmail = (product.uzsakymas.elPastas || "").trim().toLowerCase();
-    if (!buyerEmail || buyerEmail !== orderEmail) {
+    if (!isBuyerOfOrder(product, buyer)) {
       return res.status(403).json({
         message: "Gavimą patvirtinti gali tik šį kūrinį įsigijęs pirkėjas",
       });
@@ -680,6 +927,7 @@ router.patch("/:id/patvirtinti-gavima", protect, async (req, res) => {
 
     if (product.uzsakymas.stripeTransferId) {
       product.uzsakymas.busena = "Gauta (Išmokėta)";
+      product.uzsakymas.gavimoData = product.uzsakymas.gavimoData || new Date();
       await product.save();
       return res.json({ success: true, product });
     }
@@ -723,10 +971,28 @@ router.patch("/:id/patvirtinti-gavima", protect, async (req, res) => {
       transferId = transfer.id;
     }
 
+    const currentOrder = product.uzsakymas.toObject?.() || product.uzsakymas;
+    const existingMessages = Array.isArray(currentOrder.zinutes)
+      ? currentOrder.zinutes
+      : [];
+    const now = new Date();
+
+    existingMessages.push({
+      siuntejoId: "",
+      siuntejoVardas: "Sistema",
+      tipas: "system",
+      tekstas:
+        "Pirkėjas patvirtino kūrinio gavimą! Užsakymas užbaigtas, o lėšos pervestos menininkui.",
+      data: now,
+    });
+
     product.uzsakymas = {
-      ...(product.uzsakymas.toObject?.() || product.uzsakymas),
+      ...currentOrder,
       busena: "Gauta (Išmokėta)",
+      gavimoData: now,
+      gincasAktyvus: false,
       stripeTransferId: transferId,
+      zinutes: existingMessages,
     };
 
     await product.save();
