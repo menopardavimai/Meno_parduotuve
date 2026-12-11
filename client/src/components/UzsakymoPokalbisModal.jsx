@@ -18,6 +18,25 @@ const formatDateTime = (value) => {
   });
 };
 
+const getCarrierTrackingUrl = (carrierName = "", trackingCode = "") => {
+  const code = encodeURIComponent(trackingCode.trim());
+  if (!code) return "";
+  const lower = carrierName.toLowerCase();
+  if (lower.includes("omniva")) {
+    return `https://www.omniva.lt/privatus/siuntos_sekimas?barcode=${code}`;
+  }
+  if (lower.includes("dpd")) {
+    return `https://tracking.dpd.de/status/lt_LT/parcel/${code}`;
+  }
+  if (lower.includes("lp express") || lower.includes("unisend")) {
+    return `https://www.post.lt/siuntu-sekimas?parcels=${code}`;
+  }
+  if (lower.includes("venipak")) {
+    return `https://go.venipak.lt/ws/tracking.php?type=1&output=html&code=${code}`;
+  }
+  return "";
+};
+
 const UzsakymoPokalbisModal = ({
   product,
   currentUser,
@@ -102,6 +121,10 @@ const UzsakymoPokalbisModal = ({
     Boolean(order.gavimoData) ||
     order.busena === "Gauta (Išmokėta)" ||
     order.busena === "Gauta (Automatiškai išmokėta)";
+
+  const trackingUrl = order.sekimoKodas
+    ? getCarrierTrackingUrl(order.kurjeris, order.sekimoKodas)
+    : "";
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
@@ -257,7 +280,7 @@ const UzsakymoPokalbisModal = ({
           </button>
         </div>
 
-        {/* 3 žingsnių siuntos būsenos juosta (kaip Vinted) */}
+        {/* 3 žingsnių siuntos būsenos juosta */}
         <div className="order-tracker-bar">
           <div className="tracker-step done">
             <span className="tracker-dot">✓</span>
@@ -300,7 +323,19 @@ const UzsakymoPokalbisModal = ({
           </span>
           {order.sekimoKodas && (
             <span className="tracking-pill">
-              Sekimo kodas: <strong>{order.sekimoKodas}</strong>
+              Sekimo kodas:{" "}
+              {trackingUrl ? (
+                <a
+                  href={trackingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: "inherit", textDecoration: "underline" }}
+                >
+                  <strong>{order.sekimoKodas} ↗</strong>
+                </a>
+              ) : (
+                <strong>{order.sekimoKodas}</strong>
+              )}
             </span>
           )}
         </div>
@@ -351,7 +386,7 @@ const UzsakymoPokalbisModal = ({
           <div ref={chatBottomRef} />
         </div>
 
-        {/* Pirkėjo greitieji mygtukai pokalbio viduje (kaip Vinted) */}
+        {/* Pirkėjo greitieji mygtukai pokalbio viduje */}
         {isBuyer && !isDelivered && (
           <div className="order-chat-buyer-actions">
             {!showDisputeForm ? (

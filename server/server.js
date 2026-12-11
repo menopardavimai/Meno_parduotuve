@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import fs from "fs";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import crypto from "crypto";
 import Stripe from "stripe";
 import { authRoutes } from "./routes/auth.js";
 import productRoutes from "./routes/productRoutes.js";
@@ -12,6 +13,11 @@ import userRoutes from "./routes/userRoutes.js";
 import shippingRoutes from "./routes/shippingRoutes.js";
 import UserModel from "./models/UserModel.js";
 import ProductModel from "./models/ProductModel.js";
+import {
+  sendPasswordResetEmail,
+  sendNewOrderArtistEmail,
+} from "./utils/mailer.js";
+import { startAutoReleaseScheduler } from "./utils/autoReleasePayouts.js";
 
 dotenv.config();
 
@@ -69,10 +75,12 @@ app.post(
 
             if (product && !product.isParduotas) {
               const meta = session.metadata || {};
+              const kurjeris = meta.kurjeris || "Omniva paštomatas";
               const paymentIntentId =
                 typeof session.payment_intent === "string"
                   ? session.payment_intent
                   : session.payment_intent?.id || "";
+              const now = new Date();
 
               product.isParduotas = true;
               product.uzsakymas = {
@@ -84,7 +92,7 @@ app.post(
                 ).toLowerCase(),
                 telefonas: meta.telefonas || "",
                 adresas: meta.adresas || "",
-                kurjeris: meta.kurjeris || "Omniva paštomatas",
+                kurjeris,
                 kurjerioKodas: meta.kurjerioKodas || "",
                 pastomatoId: meta.pastomatoId || "",
                 pastomatoPavadinimas: meta.pastomatoPavadinimas || "",
@@ -98,19 +106,49 @@ app.post(
                   roundMoney((session.amount_total || 0) / 100),
                 busena: "Laukiama išsiuntimo",
                 sekimoKodas: "",
+                issiuntimoData: null,
+                gavimoData: null,
+                gincasAktyvus: false,
+                gincoPriezastis: "",
+                gincoData: null,
+                automatiskaiIsmoketa: false,
                 swotzyShipmentId: "",
                 lipdukoUrl: "",
                 stripeSessionId: session.id,
                 stripePaymentIntentId: paymentIntentId,
                 stripeTransferGroup: meta.transferGroup || "",
                 stripeTransferId: "",
-                data: new Date(),
+                zinutes: [
+                  {
+                    siuntejoId: "",
+                    siuntejoVardas: "Sistema",
+                    tipas: "system",
+                    tekstas: `Užsakymas sėkmingai apmokėtas (${kurjeris}). Laukiama, kol menininkas supakuos ir išsiųs kūrinį.`,
+                    data: now,
+                  },
+                ],
+                data: now,
               };
 
               await product.save();
               console.log(
                 `Webhook: kūrinys #${productId} pažymėtas kaip parduotas.`,
               );
+
+              const artist = product.autoriusId
+                ? await UserModel.findById(product.autoriusId)
+                : await UserModel.findOne({ name: product.autorius });
+
+              if (artist?.email) {
+                sendNewOrderArtistEmail(artist.email, {
+                  artistName: artist.name,
+                  artworkTitle: product.pavadinimas,
+                  orderId: product.id,
+                  payoutAmount: product.uzsakymas.pardavejoSuma,
+                  buyerName: product.uzsakymas.pirkejoVardas,
+                  courier: product.uzsakymas.kurjeris,
+                });
+              }
             }
           }
         }
@@ -145,7 +183,10 @@ if (!process.env.MONGO_DATABASE) {
 } else {
   mongoose
     .connect(process.env.MONGO_DATABASE)
-    .then(() => console.log("Sėkmingai prisijungta prie MongoDB!"))
+    .then(() => {
+      console.log("Sėkmingai prisijungta prie MongoDB!");
+      startAutoReleaseScheduler();
+    })
     .catch((error) => console.error("MongoDB prisijungimo klaida:", error));
 }
 
@@ -153,6 +194,95 @@ app.use("/api/auth", authRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/shipping", shippingRoutes);
+
+app.post("/api/auth/forgot-password", async (req, res) => {
+  try {
+    const email =
+      typeof req.body?.email === "string"
+        ? req.body.email.trim().toLowerCase()
+        : "";
+    if (!email) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Įveskite el. pašto adresą" });
+    }
+
+    const user = await UserModel.findOne({ email });
+    if (user) {
+      const rawToken = crypto.randomBytes(32).toString("hex");
+      const hashedToken = crypto
+        .createHash("sha256")
+        .update(rawToken)
+        .digest("hex");
+
+      user.resetPasswordToken = hashedToken;
+      user.resetPasswordExpires = new Date(Date.now() + 60 * 60 * 1000);
+      await user.save();
+
+      const frontendUrl = (
+        process.env.FRONTEND_URL || "http://localhost:5173"
+      ).replace(/\/+$/, "");
+      const resetUrl = `${frontendUrl}/atstatyti-slaptazodi?token=${rawToken}`;
+      await sendPasswordResetEmail(user.email, resetUrl);
+    }
+
+    return res.json({
+      success: true,
+      message:
+        "Jei toks el. paštas registruotas sistemoje, išsiuntėme slaptažodžio atkūrimo nuorodą.",
+    });
+  } catch (err) {
+    console.error("Forgot password klaida:", err);
+    return res.status(500).json({ success: false, message: "Serverio klaida" });
+  }
+});
+
+app.post("/api/auth/reset-password", async (req, res) => {
+  try {
+    const rawToken =
+      typeof req.body?.token === "string" ? req.body.token.trim() : "";
+    const password =
+      typeof req.body?.password === "string" ? req.body.password : "";
+
+    if (!rawToken || password.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Netinkama nuoroda arba per trumpas slaptažodis (min. 6 simb.)",
+      });
+    }
+
+    const hashedToken = crypto
+      .createHash("sha256")
+      .update(rawToken)
+      .digest("hex");
+
+    const user = await UserModel.findOne({
+      resetPasswordToken: hashedToken,
+      resetPasswordExpires: { $gt: new Date() },
+    });
+
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message: "Slaptažodžio atkūrimo nuoroda negalioja arba pasibaigė.",
+      });
+    }
+
+    user.password = await bcrypt.hash(password, 10);
+    user.resetPasswordToken = "";
+    user.resetPasswordExpires = null;
+    await user.save();
+
+    return res.json({
+      success: true,
+      message: "Slaptažodis sėkmingai atnaujintas!",
+    });
+  } catch (err) {
+    console.error("Reset password klaida:", err);
+    return res.status(500).json({ success: false, message: "Serverio klaida" });
+  }
+});
 
 app.post("/api/login", async (req, res) => {
   try {

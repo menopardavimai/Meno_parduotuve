@@ -2,6 +2,7 @@ import express from "express";
 import ProductModel from "../models/ProductModel.js";
 import UserModel from "../models/UserModel.js";
 import { protect } from "../middleware/authMiddleware.js";
+import { sendOrderShippedBuyerEmail } from "../utils/mailer.js";
 
 const router = express.Router();
 
@@ -391,14 +392,40 @@ router.post("/label/:productId", protect, async (req, res) => {
         shipment.tracking_number || shipment.trackingNumber || "";
       const labelPdf = shipment.label_url || shipment.labelUrl || "";
 
+      const existingMessages = Array.isArray(order.zinutes)
+        ? [...order.zinutes]
+        : [];
+      const now = new Date();
+
+      existingMessages.push({
+        siuntejoId: "",
+        siuntejoVardas: "Sistema",
+        tipas: "system",
+        tekstas: `Siunta išsiųsta (${order.kurjeris || "Kurjeris"})${
+          tracking ? `! Sekimo kodas: ${tracking}.` : "."
+        }`,
+        data: now,
+      });
+
       product.uzsakymas = {
         ...order,
         sekimoKodas: tracking,
         swotzyShipmentId: String(shipment.id || ""),
         lipdukoUrl: labelPdf,
         busena: "Išsiųsta",
+        issiuntimoData: order.issiuntimoData || now,
+        zinutes: existingMessages,
       };
       await product.save();
+
+      if (product.uzsakymas.elPastas) {
+        sendOrderShippedBuyerEmail(product.uzsakymas.elPastas, {
+          buyerName: product.uzsakymas.pirkejoVardas,
+          artworkTitle: product.pavadinimas,
+          trackingCode: tracking,
+          courier: product.uzsakymas.kurjeris,
+        });
+      }
 
       return res.json({
         success: true,
@@ -414,15 +441,39 @@ router.post("/label/:productId", protect, async (req, res) => {
       order.sekimoKodas || buildTestTrackingNumber(carrierCode);
     const previewEndpoint = `/api/shipping/label/${product.id}/preview`;
 
+    const existingMessages = Array.isArray(order.zinutes)
+      ? [...order.zinutes]
+      : [];
+    const now = new Date();
+
+    existingMessages.push({
+      siuntejoId: "",
+      siuntejoVardas: "Sistema",
+      tipas: "system",
+      tekstas: `Siunta išsiųsta (${order.kurjeris || "Kurjeris"})! Sekimo kodas: ${trackingNumber}.`,
+      data: now,
+    });
+
     product.uzsakymas = {
       ...order,
       sekimoKodas: trackingNumber,
       swotzyShipmentId: order.swotzyShipmentId || `sw_test_${Date.now()}`,
       lipdukoUrl: previewEndpoint,
       busena: "Išsiųsta",
+      issiuntimoData: order.issiuntimoData || now,
+      zinutes: existingMessages,
     };
 
     await product.save();
+
+    if (product.uzsakymas.elPastas) {
+      sendOrderShippedBuyerEmail(product.uzsakymas.elPastas, {
+        buyerName: product.uzsakymas.pirkejoVardas,
+        artworkTitle: product.pavadinimas,
+        trackingCode: trackingNumber,
+        courier: product.uzsakymas.kurjeris,
+      });
+    }
 
     return res.json({
       success: true,
@@ -515,25 +566,5 @@ router.get("/label/:productId/preview", protect, async (req, res) => {
     return res.status(500).send("Nepavyko sugeneruoti lipduko peržiūros");
   }
 });
-
-const existingMessages = Array.isArray(order.zinutes) ? order.zinutes : [];
-const now = new Date();
-existingMessages.push({
-  siuntejoId: "",
-  siuntejoVardas: "Sistema",
-  tipas: "system",
-  tekstas: `Siunta išsiųsta (${order.kurjeris || "Kurjeris"})! Sekimo kodas: ${trackingNumber}.`,
-  data: now,
-});
-
-product.uzsakymas = {
-  ...order,
-  sekimoKodas: trackingNumber,
-  swotzyShipmentId: order.swotzyShipmentId || `sw_test_${Date.now()}`,
-  lipdukoUrl: previewEndpoint,
-  busena: "Išsiųsta",
-  issiuntimoData: order.issiuntimoData || now,
-  zinutes: existingMessages,
-};
 
 export default router;
