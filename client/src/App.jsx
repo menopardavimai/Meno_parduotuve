@@ -14,6 +14,7 @@ import AddProduct from "./pages/AddProduct";
 import Isigyti from "./pages/Isigyti";
 import Taisykles from "./pages/Taisykles";
 import AtstatytiSlaptazodi from "./pages/AtstatytiSlaptazodi";
+import AdminGincai from "./pages/AdminGincai";
 import "./App.css";
 
 const ProtectedRoute = ({ user, children }) => {
@@ -89,6 +90,14 @@ const App = () => {
               element={
                 <ProtectedRoute user={user}>
                   <AddProduct user={user} />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute user={user}>
+                  <AdminGincai />
                 </ProtectedRoute>
               }
             />

@@ -11,6 +11,7 @@ import { authRoutes } from "./routes/auth.js";
 import productRoutes from "./routes/productRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import shippingRoutes from "./routes/shippingRoutes.js";
+import adminRoutes from "./routes/adminRoutes.js";
 import UserModel from "./models/UserModel.js";
 import ProductModel from "./models/ProductModel.js";
 import {
@@ -111,6 +112,7 @@ app.post(
                 gincasAktyvus: false,
                 gincoPriezastis: "",
                 gincoData: null,
+                gincoSprendimas: "",
                 automatiskaiIsmoketa: false,
                 swotzyShipmentId: "",
                 lipdukoUrl: "",
@@ -118,6 +120,7 @@ app.post(
                 stripePaymentIntentId: paymentIntentId,
                 stripeTransferGroup: meta.transferGroup || "",
                 stripeTransferId: "",
+                stripeRefundId: "",
                 zinutes: [
                   {
                     siuntejoId: "",
@@ -194,6 +197,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/shipping", shippingRoutes);
+app.use("/api/admin", adminRoutes);
 
 app.post("/api/auth/forgot-password", async (req, res) => {
   try {

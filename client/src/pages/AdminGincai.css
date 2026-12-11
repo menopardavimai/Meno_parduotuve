@@ -1,0 +1,322 @@
+.admin-disputes-page {
+  max-width: 1080px;
+  margin: 40px auto 80px;
+  padding: 0 20px;
+  box-sizing: border-box;
+}
+
+.admin-disputes-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.admin-disputes-header h1 {
+  margin: 0 0 6px;
+  font-size: 1.85rem;
+  color: var(--text-primary, #111827);
+}
+
+.admin-disputes-header p {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--text-secondary, #4b5563);
+}
+
+.btn-admin-refresh {
+  padding: 10px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--border-light, #d1d5db);
+  background-color: var(--bg-surface, #ffffff);
+  color: var(--text-primary, #111827);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.btn-admin-refresh:hover {
+  border-color: var(--accent-primary, #111827);
+  background-color: rgba(0, 0, 0, 0.02);
+}
+
+.admin-notice {
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-bottom: 20px;
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+
+.admin-notice.success {
+  background-color: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.admin-notice.error {
+  background-color: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.admin-disputes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.admin-dispute-card {
+  background-color: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-light, #e5e7eb);
+  border-radius: 14px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+}
+
+.admin-dispute-card.is-active {
+  border-left: 5px solid #dc2626;
+}
+
+.admin-dispute-card.is-resolved {
+  border-left: 5px solid #059669;
+}
+
+.admin-dispute-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.admin-artwork-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.admin-artwork-meta img {
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border-light, #e5e7eb);
+  flex-shrink: 0;
+}
+
+.admin-artwork-meta h3 {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+  color: var(--text-primary, #111827);
+}
+
+.admin-artwork-meta p {
+  margin: 2px 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary, #4b5563);
+}
+
+.admin-status-badge {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.admin-status-badge.active {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.admin-status-badge.resolved {
+  background-color: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.admin-parties-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.admin-party-box {
+  background-color: rgba(0, 0, 0, 0.02);
+  border: 1px solid var(--border-light, #e5e7eb);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.admin-party-box strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-primary, #111827);
+}
+
+.admin-party-box p {
+  margin: 2px 0;
+  color: var(--text-secondary, #4b5563);
+  word-break: break-word;
+}
+
+.admin-reason-box {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  padding: 12px 14px;
+  color: #7f1d1d;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.admin-reason-box p {
+  margin: 6px 0 0;
+}
+
+.admin-chat-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--text-primary, #111827);
+  user-select: none;
+}
+
+.admin-chat-details summary:hover {
+  text-decoration: underline;
+}
+
+.admin-chat-log {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-light, #e5e7eb);
+  background-color: #fafafa;
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.admin-chat-line {
+  color: #1f2937;
+  word-break: break-word;
+}
+
+.admin-chat-time {
+  color: #6b7280;
+  font-size: 0.8rem;
+}
+
+.admin-resolve-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-light, #e5e7eb);
+}
+
+.admin-resolve-controls input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-light, #d1d5db);
+  background-color: var(--bg-surface, #ffffff);
+  color: var(--text-primary, #111827);
+  font-size: 0.92rem;
+}
+
+.admin-resolve-controls input:focus {
+  outline: none;
+  border-color: var(--accent-primary, #111827);
+}
+
+.admin-resolve-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.btn-admin-refund {
+  padding: 10px 18px;
+  border: none;
+  border-radius: 8px;
+  background-color: #dc2626;
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.btn-admin-payout {
+  padding: 10px 18px;
+  border: none;
+  border-radius: 8px;
+  background-color: #059669;
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.btn-admin-refund:hover:not(:disabled),
+.btn-admin-payout:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.btn-admin-refund:disabled,
+.btn-admin-payout:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.admin-resolved-summary {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background-color: rgba(0, 0, 0, 0.02);
+  border: 1px solid var(--border-light, #e5e7eb);
+  font-size: 0.9rem;
+  color: var(--text-secondary, #374151);
+}
+
+@media (max-width: 768px) {
+  .admin-disputes-page {
+    margin: 24px auto 56px;
+    padding: 0 14px;
+  }
+
+  .admin-dispute-card {
+    padding: 18px;
+  }
+
+  .admin-parties-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-resolve-buttons {
+    flex-direction: column;
+  }
+
+  .btn-admin-refund,
+  .btn-admin-payout {
+    width: 100%;
+  }
+}
