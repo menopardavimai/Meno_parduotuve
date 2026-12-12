@@ -119,6 +119,39 @@ export const sendOrderShippedBuyerEmail = async (
   });
 };
 
+export const sendDisputeOpenedEmail = async (
+  to,
+  {
+    artistName,
+    recipientName,
+    artworkTitle = "",
+    orderId = "",
+    reason,
+    priezastis,
+    buyerName,
+  } = {},
+) => {
+  const name = artistName || recipientName || "Menininke";
+  const disputeReason = reason || priezastis || "Nenurodyta";
+
+  await sendEmail({
+    to,
+    subject: `Atidarytas ginčas dėl užsakymo #${orderId} („${artworkTitle}“)`,
+    text: `Sveiki, ${name}! Pirkėjas${buyerName ? ` (${buyerName})` : ""} užregistravo pretenziją dėl užsakymo #${orderId} („${artworkTitle}“). Priežastis: ${disputeReason}. Lėšų išmokėjimas laikinai sustabdytas, kol situaciją peržiūrės administracija.`,
+    html: `
+      <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111;">
+        <h2>Užregistruotas ginčas dėl užsakymo #${orderId}</h2>
+        <p>Sveiki, <strong>${name}</strong>,</p>
+        <p>Pirkėjas${buyerName ? ` (<strong>${buyerName}</strong>)` : ""} pranešė apie problemą dėl kūrinio <strong>„${artworkTitle}“</strong> (užsakymas #${orderId}).</p>
+        <blockquote style="background:#fef2f2;border-left:4px solid #b91c1c;padding:10px 14px;color:#7f1d1d;">
+          <strong>Nurodyta priežastis:</strong> ${disputeReason}
+        </blockquote>
+        <p>Lėšų išmokėjimas yra laikinai sustabdytas. Susisiekite su pirkėju užsakymo pokalbių lange arba palaukite, kol ginčą išnagrinės platformos administracija.</p>
+      </div>
+    `,
+  });
+};
+
 export const sendDisputeResolvedEmail = async (
   to,
   { recipientName, artworkTitle, orderId, outcomeText, adminComment },
