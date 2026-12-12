@@ -9,6 +9,9 @@ const router = express.Router();
 
 const getJwtSecret = () => process.env.JWT_SECRET || "super_slaptas";
 
+const getAdminPanelPassword = () =>
+  process.env.ADMIN_PANEL_PASSWORD || "menas123+";
+
 const getAdminEmails = () =>
   (process.env.ADMIN_EMAILS || "")
     .split(",")
@@ -34,8 +37,8 @@ const findProductByParam = async (idParam) => {
   return null;
 };
 
-// Tarpinė funkcija (middleware), tikrinanti ar prisijungęs vartotojas yra administratorius
-const requireAdmin = async (req, res, next) => {
+// 1. Patikrina, ar vartotojas prisijungęs ir jo el. paštas yra ADMIN_EMAILS sąraše
+const requireAdminEmail = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization || "";
     const token = authHeader.startsWith("Bearer ")
@@ -70,10 +73,45 @@ const requireAdmin = async (req, res, next) => {
   }
 };
 
-// Visi žemiau esantys maršrutai apsaugoti administratoriaus patikra
-router.use(requireAdmin);
+// 2. Patikrina, ar įvestas papildomas administratoriaus skydelio slaptažodis
+const requireAdminUnlocked = (req, res, next) => {
+  try {
+    const adminToken = String(req.headers["x-admin-token"] || "").trim();
+    if (!adminToken) {
+      return res.status(403).json({
+        success: false,
+        requirePassword: true,
+        message: "Įveskite administratoriaus skydelio slaptažodį.",
+      });
+    }
 
-// 1. Patikrinti ar dabartinis vartotojas turi admin teises
+    const decoded = jwt.verify(adminToken, getJwtSecret());
+    if (
+      !decoded?.adminUnlocked ||
+      String(decoded.userId) !== String(req.adminUser._id)
+    ) {
+      return res.status(403).json({
+        success: false,
+        requirePassword: true,
+        message:
+          "Administratoriaus sesija nebegalioja. Įveskite slaptažodį iš naujo.",
+      });
+    }
+
+    next();
+  } catch {
+    return res.status(403).json({
+      success: false,
+      requirePassword: true,
+      message:
+        "Administratoriaus sesija baigėsi. Įveskite slaptažodį iš naujo.",
+    });
+  }
+};
+
+router.use(requireAdminEmail);
+
+// Patikrinti, ar vartotojas turi teisę matyti admin skydelį (naudojama Profilis.jsx)
 router.get("/me", (req, res) => {
   return res.json({
     success: true,
@@ -85,7 +123,34 @@ router.get("/me", (req, res) => {
   });
 });
 
-// 2. Bendros platformos statistikos suvestinė
+// Antrojo slaptažodžio patikrinimas (grąžina 4 val. galiojantį atrakinimo žetoną)
+router.post("/verify-password", (req, res) => {
+  const password =
+    typeof req.body?.password === "string" ? req.body.password : "";
+
+  if (!password || password !== getAdminPanelPassword()) {
+    return res.status(401).json({
+      success: false,
+      message: "Neteisingas administratoriaus slaptažodis.",
+    });
+  }
+
+  const adminToken = jwt.sign(
+    { userId: req.adminUser._id, adminUnlocked: true },
+    getJwtSecret(),
+    { expiresIn: "4h" },
+  );
+
+  return res.json({
+    success: true,
+    adminToken,
+  });
+});
+
+// Visi žemiau esantys maršrutai reikalauja ir el. pašto, ir įvesto slaptažodžio
+router.use(requireAdminUnlocked);
+
+// Bendros platformos statistikos suvestinė
 router.get("/stats", async (req, res) => {
   try {
     const [
@@ -139,7 +204,7 @@ router.get("/stats", async (req, res) => {
   }
 });
 
-// 3. Visų vartotojų sąrašas
+// Visų vartotojų sąrašas
 router.get("/users", async (req, res) => {
   try {
     const users = await UserModel.find()
@@ -156,7 +221,7 @@ router.get("/users", async (req, res) => {
   }
 });
 
-// 4. Vartotojo pašalinimas
+// Vartotojo pašalinimas
 router.delete("/users/:id", async (req, res) => {
   try {
     const targetId = req.params.id;
@@ -186,7 +251,7 @@ router.delete("/users/:id", async (req, res) => {
   }
 });
 
-// 5. Visų kūrinių sąrašas (moderavimui)
+// Visų kūrinių sąrašas
 router.get("/products", async (req, res) => {
   try {
     const products = await ProductModel.find().sort({ createdAt: -1 }).lean();
@@ -199,7 +264,7 @@ router.get("/products", async (req, res) => {
   }
 });
 
-// 6. Kūrinio pašalinimas
+// Kūrinio pašalinimas
 router.delete("/products/:id", async (req, res) => {
   try {
     const product = await findProductByParam(req.params.id);
@@ -230,7 +295,7 @@ router.delete("/products/:id", async (req, res) => {
   }
 });
 
-// 7. Visi užsakymai (galima filtruoti tik aktyvius ginčus su ?disputesOnly=true)
+// Visi užsakymai
 router.get("/orders", async (req, res) => {
   try {
     const filter = { isParduotas: true };
@@ -251,7 +316,7 @@ router.get("/orders", async (req, res) => {
   }
 });
 
-// 8. Ginčo sprendimas: "payout" (išmokėti menininkui) arba "refund" (grąžinti pirkėjui)
+// Ginčo sprendimas: "payout" arba "refund"
 router.patch("/orders/:id/resolve-dispute", async (req, res) => {
   try {
     const { sprendimas, komentaras = "" } = req.body || {};

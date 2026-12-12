@@ -83,6 +83,7 @@ const Profilis = ({ setUser: setAppUser }) => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [user, setUser] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [telefonas, setTelefonas] = useState("");
@@ -213,6 +214,23 @@ const Profilis = ({ setUser: setAppUser }) => {
 
     const controller = new AbortController();
 
+    const checkAdminAccess = async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/admin/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted && res.ok) {
+          const data = await res.json().catch(() => ({}));
+          setIsAdmin(Boolean(data.success));
+        }
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          setIsAdmin(false);
+        }
+      }
+    };
+
     const fetchProducts = async () => {
       try {
         const res = await fetch(`${API_URL}/api/products`, {
@@ -258,6 +276,7 @@ const Profilis = ({ setUser: setAppUser }) => {
       }
     };
 
+    checkAdminAccess();
     fetchProducts();
 
     return () => controller.abort();
@@ -907,6 +926,13 @@ const Profilis = ({ setUser: setAppUser }) => {
               Įsigyta: <strong>{pirktiDarbai.length}</strong>
             </span>
           </div>
+          {isAdmin && (
+            <div style={{ marginTop: "12px" }}>
+              <Link to="/admin" className="btn-add-work">
+                Administratoriaus skydelis
+              </Link>
+            </div>
+          )}
         </div>
       </div>
 

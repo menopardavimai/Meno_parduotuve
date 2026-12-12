@@ -15,6 +15,7 @@ import Isigyti from "./pages/Isigyti";
 import Taisykles from "./pages/Taisykles";
 import AtstatytiSlaptazodi from "./pages/AtstatytiSlaptazodi";
 import AdminGincai from "./pages/AdminGincai";
+import AdminPanel from "./pages/AdminPanel";
 import "./App.css";
 
 const ProtectedRoute = ({ user, children }) => {
@@ -62,6 +63,7 @@ const App = () => {
             <Route path="/menininku-darbai" element={<MenininkuDarbai />} />
             <Route path="/menininku-darbai/:id" element={<DarboInfo />} />
             <Route path="/login" element={<Login setUser={setUser} />} />
+            <Route path="/admin" element={<AdminPanel />} />
             <Route path="/prisijungti" element={<Login setUser={setUser} />} />
             <Route
               path="/atstatyti-slaptazodi"
