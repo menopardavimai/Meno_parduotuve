@@ -41,8 +41,19 @@ const AddProduct = ({ user }) => {
     const selectedFiles = Array.from(e.target.files || []);
     if (selectedFiles.length === 0) return;
 
-    if (selectedFiles.length > MAX_FILES) {
-      setKlaida(`Galite įkelti ne daugiau nei ${MAX_FILES} nuotraukas.`);
+    const remainingSlots = MAX_FILES - nuotraukos.length;
+    if (remainingSlots <= 0) {
+      setKlaida(
+        `Jau pasirinkote maksimalų nuotraukų skaičių (${MAX_FILES} vnt.).`,
+      );
+      e.target.value = "";
+      return;
+    }
+
+    if (selectedFiles.length > remainingSlots) {
+      setKlaida(
+        `Galite įkelti ne daugiau nei ${MAX_FILES} nuotraukas (dar galite pridėti ${remainingSlots} vnt.).`,
+      );
       e.target.value = "";
       return;
     }
@@ -68,8 +79,8 @@ const AddProduct = ({ user }) => {
     }
 
     setKlaida("");
-    setNuotraukos(selectedFiles);
-    setVirselioIndeksas(0);
+    setNuotraukos((prev) => [...prev, ...selectedFiles].slice(0, MAX_FILES));
+    e.target.value = "";
   };
 
   const handleMobileCameraPick = async () => {
@@ -278,28 +289,28 @@ const AddProduct = ({ user }) => {
               Nuotraukos (iki {MAX_FILES} vnt.) *
             </label>
 
-            {isNativeApp ? (
-              nuotraukos.length < MAX_FILES && (
-                <button
-                  type="button"
-                  className="btn-mobile-camera"
-                  onClick={handleMobileCameraPick}
-                >
-                  Fotografuoti arba rinktis iš galerijos ({nuotraukos.length}/
-                  {MAX_FILES})
-                </button>
-              )
-            ) : (
-              <input
-                id="prod-images"
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={handleFileChange}
-                className="file-upload-input"
-                required={nuotraukos.length === 0}
-              />
-            )}
+            {isNativeApp
+              ? nuotraukos.length < MAX_FILES && (
+                  <button
+                    type="button"
+                    className="btn-mobile-camera"
+                    onClick={handleMobileCameraPick}
+                  >
+                    Fotografuoti arba rinktis iš galerijos ({nuotraukos.length}/
+                    {MAX_FILES})
+                  </button>
+                )
+              : nuotraukos.length < MAX_FILES && (
+                  <input
+                    id="prod-images"
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleFileChange}
+                    className="file-upload-input"
+                    required={nuotraukos.length === 0}
+                  />
+                )}
 
             {nuotraukos.length > 0 && (
               <>
