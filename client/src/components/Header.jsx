@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { NavLink, Link, useNavigate } from "react-router-dom";
+import { NavLink, Link, useNavigate, useLocation } from "react-router-dom";
 import { MENO_ZANRAI } from "../constants/genres";
 import "./Header.css";
 
@@ -9,6 +9,7 @@ const Header = ({ user, setUser }) => {
   const [searchTerm, setSearchTerm] = useState("");
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = () => {
     localStorage.removeItem("token");
@@ -17,6 +18,11 @@ const Header = ({ user, setUser }) => {
     setMenuOpen(false);
     navigate("/");
   };
+
+  useEffect(() => {
+    setMenuOpen(false);
+    setDropdownOpen(false);
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -41,6 +47,46 @@ const Header = ({ user, setUser }) => {
 
   const displayName = user?.vardas || user?.name || "Profilis";
 
+  const renderAuthControls = () =>
+    user ? (
+      <div className="user-logged-in-nav">
+        <Link
+          to="/ikelti-preke"
+          className="btn-upload-work"
+          onClick={() => setMenuOpen(false)}
+        >
+          + Įkelti darbą
+        </Link>
+        <Link
+          to="/profilis"
+          className="btn-profile-link"
+          onClick={() => setMenuOpen(false)}
+        >
+          <span className="user-avatar-mini">👤</span> {displayName}
+        </Link>
+        <button type="button" onClick={handleLogout} className="btn-logout">
+          Atsijungti
+        </button>
+      </div>
+    ) : (
+      <>
+        <Link
+          to="/login"
+          className="btn-login"
+          onClick={() => setMenuOpen(false)}
+        >
+          Prisijungti
+        </Link>
+        <Link
+          to="/register"
+          className="btn-register"
+          onClick={() => setMenuOpen(false)}
+        >
+          Registruotis
+        </Link>
+      </>
+    );
+
   return (
     <header className="site-header">
       <div className="header-inner">
@@ -50,9 +96,11 @@ const Header = ({ user, setUser }) => {
           </Link>
 
           <button
+            type="button"
             className={`burger-btn ${menuOpen ? "open" : ""}`}
             onClick={() => setMenuOpen(!menuOpen)}
             aria-label="Meniu"
+            aria-expanded={menuOpen}
           >
             <span />
             <span />
@@ -60,6 +108,19 @@ const Header = ({ user, setUser }) => {
           </button>
 
           <nav className={`header-nav ${menuOpen ? "mobile-open" : ""}`}>
+            <form className="mobile-nav-search" onSubmit={handleSearch}>
+              <input
+                type="text"
+                placeholder="Ieškoti kūrinių ar autorių..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="header-search-input"
+              />
+              <button type="submit" className="header-search-btn">
+                🔍
+              </button>
+            </form>
+
             <NavLink to="/" end onClick={() => setMenuOpen(false)}>
               Pagrindinis
             </NavLink>
@@ -119,6 +180,8 @@ const Header = ({ user, setUser }) => {
                 </div>
               )}
             </div>
+
+            <div className="mobile-nav-actions">{renderAuthControls()}</div>
           </nav>
         </div>
 
@@ -135,46 +198,7 @@ const Header = ({ user, setUser }) => {
           </button>
         </form>
 
-        <div className="header-actions">
-          {user ? (
-            <div className="user-logged-in-nav">
-              <Link
-                to="/ikelti-preke"
-                className="btn-upload-work"
-                onClick={() => setMenuOpen(false)}
-              >
-                + Įkelti darbą
-              </Link>
-              <Link
-                to="/profilis"
-                className="btn-profile-link"
-                onClick={() => setMenuOpen(false)}
-              >
-                <span className="user-avatar-mini">👤</span> {displayName}
-              </Link>
-              <button onClick={handleLogout} className="btn-logout">
-                Atsijungti
-              </button>
-            </div>
-          ) : (
-            <>
-              <Link
-                to="/login"
-                className="btn-login"
-                onClick={() => setMenuOpen(false)}
-              >
-                Prisijungti
-              </Link>
-              <Link
-                to="/register"
-                className="btn-register"
-                onClick={() => setMenuOpen(false)}
-              >
-                Registruotis
-              </Link>
-            </>
-          )}
-        </div>
+        <div className="header-actions">{renderAuthControls()}</div>
       </div>
     </header>
   );
