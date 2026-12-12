@@ -13,6 +13,7 @@ const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024;
 
 const AddProduct = ({ user }) => {
   const navigate = useNavigate();
+  const isNativeApp = isNativeMobileApp();
 
   const [pavadinimas, setPavadinimas] = useState("");
   const [kaina, setKaina] = useState("");
@@ -277,61 +278,61 @@ const AddProduct = ({ user }) => {
               Nuotraukos (iki {MAX_FILES} vnt.) *
             </label>
 
-            {isNativeMobileApp() && nuotraukos.length < MAX_FILES && (
-              <button
-                type="button"
-                className="btn-submit-upload"
-                style={{ marginBottom: "10px", width: "100%" }}
-                onClick={handleMobileCameraPick}
-              >
-                Fotografuoti arba rinktis iš galerijos ({nuotraukos.length}/
-                {MAX_FILES})
-              </button>
+            {isNativeApp ? (
+              nuotraukos.length < MAX_FILES && (
+                <button
+                  type="button"
+                  className="btn-mobile-camera"
+                  onClick={handleMobileCameraPick}
+                >
+                  Fotografuoti arba rinktis iš galerijos ({nuotraukos.length}/
+                  {MAX_FILES})
+                </button>
+              )
+            ) : (
+              <input
+                id="prod-images"
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleFileChange}
+                className="file-upload-input"
+                required={nuotraukos.length === 0}
+              />
             )}
-
-            <input
-              id="prod-images"
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={handleFileChange}
-              className="file-upload-input"
-              required={nuotraukos.length === 0}
-            />
 
             {nuotraukos.length > 0 && (
               <>
                 <p className="files-selected-info">
-                  Pasirinkta failų: <strong>{nuotraukos.length}</strong>
+                  Pasirinkta nuotraukų:{" "}
+                  <strong>
+                    {nuotraukos.length}/{MAX_FILES}
+                  </strong>
+                  {nuotraukos.length > 1 &&
+                    " (paspauskite ant nuotraukos viršeliui parinkti)"}
                 </p>
                 <div className="add-product-previews">
                   {previewUrls.map((url, idx) => (
                     <div
                       key={`${url}-${idx}`}
-                      style={{ position: "relative", display: "inline-block" }}
+                      className={`add-product-preview-card ${virselioIndeksas === idx ? "is-cover" : ""}`}
+                      onClick={() => setVirselioIndeksas(idx)}
                     >
                       <img
                         src={url}
                         alt={`Peržiūra ${idx + 1}`}
                         className="add-product-preview-thumb"
                       />
+                      {virselioIndeksas === idx && (
+                        <span className="preview-cover-badge">Viršelis</span>
+                      )}
                       <button
                         type="button"
+                        className="preview-remove-btn"
                         aria-label={`Pašalinti nuotrauką ${idx + 1}`}
-                        onClick={() => handleRemovePhoto(idx)}
-                        style={{
-                          position: "absolute",
-                          top: "4px",
-                          right: "4px",
-                          width: "24px",
-                          height: "24px",
-                          borderRadius: "50%",
-                          border: "none",
-                          background: "rgba(17, 24, 39, 0.85)",
-                          color: "#fff",
-                          fontSize: "13px",
-                          cursor: "pointer",
-                          lineHeight: "1",
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRemovePhoto(idx);
                         }}
                       >
                         ✕
@@ -342,23 +343,6 @@ const AddProduct = ({ user }) => {
               </>
             )}
           </div>
-
-          {nuotraukos.length > 1 && (
-            <div className="form-group">
-              <label htmlFor="prod-cover">Viršelio nuotrauka</label>
-              <select
-                id="prod-cover"
-                value={virselioIndeksas}
-                onChange={(e) => setVirselioIndeksas(Number(e.target.value))}
-              >
-                {nuotraukos.map((file, idx) => (
-                  <option key={`${file.name}-${idx}`} value={idx}>
-                    Nuotrauka #{idx + 1} ({file.name})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
 
           <div className="form-actions">
             <button

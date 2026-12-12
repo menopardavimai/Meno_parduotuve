@@ -12,6 +12,8 @@ export const isNativeMobileApp = () => {
 export const captureOrPickArtworkPhoto = async () => {
   const image = await Camera.getPhoto({
     quality: 85,
+    width: 1600,
+    height: 1600,
     allowEditing: false,
     resultType: CameraResultType.Uri,
     source: CameraSource.Prompt,
